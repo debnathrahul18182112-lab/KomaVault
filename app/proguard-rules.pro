@@ -57,14 +57,10 @@
 -dontwarn javax.swing.**
 -dontwarn javax.management.**
 
-# WebView JS Interfaces & AndroidX WebKit (Document-Start JS Shield)
+# WebView JS Interfaces
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
--keep class androidx.webkit.** { *; }
--keep class org.chromium.support_lib_boundary.** { *; }
--dontwarn androidx.webkit.**
--dontwarn org.chromium.support_lib_boundary.**
 
 # DataStore & Lifecycle ViewModels
 -keepclassmembers class * extends androidx.datastore.preferences.protobuf.GeneratedMessageLite {

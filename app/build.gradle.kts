@@ -16,8 +16,8 @@ android {
     applicationId = "com.rahuldebnath.komavault"
     minSdk = 26
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.0.2"
+    versionCode = 2
+    versionName = "1.0.1"
 
     buildConfigField(
       "String",
@@ -132,7 +132,6 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
-  implementation(libs.androidx.webkit)
   implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
