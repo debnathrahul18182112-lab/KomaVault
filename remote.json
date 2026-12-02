@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.1",
-  "latestVersionCode": 2,
-  "releaseNotes": "v1.0.1: Instant 1-tap Google Sign-In baked in with zero manual setup, streamlined Account settings with Sync Now & Log out controls, and direct APK release support.",
+  "latestVersion": "1.0.2",
+  "latestVersionCode": 3,
+  "releaseNotes": "v1.0.2: Brave Search (safesearch=off) with zero-flash document-start ad shield, Anime/Manga/Manhwa/Manhua-only site filter, multi-select source categories, and custom 3D obsidian splash animation & icon.",
   "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest"
 }
