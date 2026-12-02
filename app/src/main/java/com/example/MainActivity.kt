@@ -1,0 +1,400 @@
+package com.example
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.service.GithubUpdaterService
+import com.example.ui.ActiveReader
+import com.example.ui.KomaTab
+import com.example.ui.KomaVaultViewModel
+import com.example.ui.components.KomaVaultFloatingDock
+import com.example.ui.components.KomaVaultNavigationRail
+import com.example.ui.components.KomaVaultTopBar
+import com.example.ui.components.KomaVaultUpdateDialog
+import com.example.ui.history.HistoriesScreen
+import com.example.ui.history.SavedScreen
+import com.example.ui.local.LocalLibraryScreen
+import com.example.ui.reader.OfflineReaderScreen
+import com.example.ui.settings.SettingsScreen
+import com.example.ui.theme.Indigo400
+import com.example.ui.theme.KomaVaultTheme
+import com.example.ui.theme.Surface800
+import com.example.ui.theme.Surface950
+import com.example.ui.theme.Zinc100
+import com.example.ui.theme.Zinc300
+import com.example.ui.web.WebHubScreen
+import com.example.ui.web.WebReaderScreen
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+
+  private val viewModel: KomaVaultViewModel by viewModels()
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    enableEdgeToEdge(
+      statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+      navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+    )
+    handleIncomingIntent(intent)
+
+    setContent {
+      KomaVaultTheme {
+        KomaVaultApp(viewModel = viewModel)
+      }
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    handleIncomingIntent(intent)
+  }
+
+  override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+    return when (keyCode) {
+      KeyEvent.KEYCODE_VOLUME_DOWN -> {
+        if (viewModel.dispatchVolumeKeyStep(1)) true else super.onKeyDown(keyCode, event)
+      }
+      KeyEvent.KEYCODE_VOLUME_UP -> {
+        if (viewModel.dispatchVolumeKeyStep(-1)) true else super.onKeyDown(keyCode, event)
+      }
+      else -> super.onKeyDown(keyCode, event)
+    }
+  }
+
+  private fun handleIncomingIntent(intent: Intent?) {
+    if (intent?.action != Intent.ACTION_VIEW) return
+    val uri = intent.data ?: return
+    runCatching {
+      contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    viewModel.selectTab(KomaTab.LOCAL)
+    viewModel.importFiles(listOf(uri), openFirstImmediately = true)
+  }
+}
+
+@Composable
+fun KomaVaultApp(viewModel: KomaVaultViewModel) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val snackbarHostState = remember { SnackbarHostState() }
+
+  val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+  val activeReader by viewModel.activeReader.collectAsStateWithLifecycle()
+  val offlineSession by viewModel.offlineSession.collectAsStateWithLifecycle()
+  val savedSites by viewModel.savedSites.collectAsStateWithLifecycle()
+  val webHistory by viewModel.webHistory.collectAsStateWithLifecycle()
+  val bookmarkedHistory by viewModel.bookmarkedHistory.collectAsStateWithLifecycle()
+  val latestWebVisit by viewModel.latestWebVisit.collectAsStateWithLifecycle()
+  val localComics by viewModel.localComics.collectAsStateWithLifecycle()
+  val continueReading by viewModel.continueReadingComics.collectAsStateWithLifecycle()
+  val blockedDomains by viewModel.blockedDomains.collectAsStateWithLifecycle()
+  val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+  val isImporting by viewModel.isImporting.collectAsStateWithLifecycle()
+  val isLoadingComic by viewModel.isLoadingComic.collectAsStateWithLifecycle()
+  val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
+  val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
+  val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
+  val readerErrorDialog by viewModel.readerErrorDialog.collectAsStateWithLifecycle()
+
+  val bookmarkedUrlSet = remember(bookmarkedHistory) {
+    bookmarkedHistory.map { it.url }.toHashSet()
+  }
+  val pinnedSites = remember(savedSites) { savedSites.filter { it.isPinned } }
+
+  LaunchedEffect(Unit) {
+    viewModel.snackbars.collect { msg ->
+      snackbarHostState.showSnackbar(msg)
+    }
+  }
+
+  // Scoped-storage SAF launchers
+  val folderPickerLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocumentTree()
+  ) { treeUri ->
+    if (treeUri != null) {
+      runCatching {
+        context.contentResolver.takePersistableUriPermission(
+          treeUri,
+          Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        )
+      }
+      viewModel.importFolder(treeUri)
+    }
+  }
+
+  val filePickerLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenMultipleDocuments()
+  ) { uris ->
+    if (uris.isNotEmpty()) {
+      uris.forEach { uri ->
+        runCatching {
+          context.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+          )
+        }
+      }
+      viewModel.importFiles(uris)
+    }
+  }
+
+  val exportBackupLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.CreateDocument("application/json")
+  ) { uri ->
+    if (uri != null) viewModel.exportJsonBackup(uri)
+  }
+
+  val importBackupLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument()
+  ) { uri ->
+    if (uri != null) viewModel.importJsonBackup(uri)
+  }
+
+  BackHandler(enabled = activeReader is ActiveReader.None && selectedTab != KomaTab.WEB) {
+    viewModel.selectTab(KomaTab.WEB)
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(Surface950),
+  ) {
+    when (val reader = activeReader) {
+      is ActiveReader.Web -> {
+        WebReaderScreen(
+          initialUrl = reader.initialUrl,
+          globalShieldEnabled = prefs.adShieldEnabled,
+          domainRules = blockedDomains,
+          bookmarkedUrls = bookmarkedUrlSet,
+          dimmerAlpha = prefs.readerDimmerAlpha,
+          onSetDimmerAlpha = { viewModel.setReaderDimmerAlpha(it) },
+          onRecordHistory = { url, title -> viewModel.recordWebVisit(url, title) },
+          onToggleBookmark = { url, title -> viewModel.toggleBookmark(url, title) },
+          onToggleDomainWhitelist = { domain, whitelisted ->
+            viewModel.toggleDomainWhitelist(domain, whitelisted)
+          },
+          onClose = { viewModel.closeActiveReader() },
+        )
+      }
+
+      is ActiveReader.Offline -> {
+        val session = offlineSession
+        if (session != null) {
+          OfflineReaderScreen(
+            session = session,
+            keepScreenOn = prefs.keepScreenOn,
+            volumeKeyNavEnabled = prefs.volumeKeyNavigation,
+            volumeKeySteps = viewModel.volumeKeyStep,
+            onToggleKeepScreenOn = { viewModel.setKeepScreenOn(it) },
+            onToggleVolumeKeyNav = { viewModel.setVolumeKeyNavigation(it) },
+            onProgressChanged = { page, total, mode ->
+              viewModel.updateComicProgress(session.comic.id, page, total, mode)
+            },
+            onClose = { viewModel.closeActiveReader() },
+          )
+        }
+      }
+
+      ActiveReader.None -> {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+          val useRail = maxWidth >= 600.dp
+
+          Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Surface950,
+            topBar = {
+              KomaVaultTopBar(
+                onSearchClick = {
+                  if (selectedTab != KomaTab.LOCAL) {
+                    viewModel.selectTab(KomaTab.WEB)
+                  }
+                },
+                onSettingsClick = { viewModel.selectTab(KomaTab.SETTINGS) },
+              )
+            },
+            snackbarHost = {
+              SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = if (useRail) 12.dp else 88.dp),
+              )
+            },
+          ) { innerPadding ->
+            Row(
+              modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            ) {
+              if (useRail) {
+                KomaVaultNavigationRail(
+                  selectedTab = selectedTab,
+                  onSelectTab = { viewModel.selectTab(it) },
+                )
+              }
+
+              Box(modifier = Modifier.weight(1f)) {
+                when (selectedTab) {
+                  KomaTab.WEB -> WebHubScreen(
+                    savedSites = savedSites,
+                    bookmarkedChapters = bookmarkedHistory,
+                    latestWebVisit = latestWebVisit,
+                    adShieldEnabled = prefs.adShieldEnabled,
+                    onOpenUrl = { viewModel.openWebUrl(it) },
+                    onSaveSite = { id, name, url, cat, pinned ->
+                      viewModel.saveSite(id, name, url, cat, pinned)
+                    },
+                    onTogglePinSite = { viewModel.togglePinSite(it) },
+                    onDeleteSite = { viewModel.deleteSite(it) },
+                    onJumpToLocalFolders = { viewModel.selectTab(KomaTab.LOCAL) },
+                    onOpenSavedTab = { viewModel.selectTab(KomaTab.SAVED) },
+                  )
+
+                  KomaTab.LOCAL -> LocalLibraryScreen(
+                    allComics = localComics,
+                    continueReading = continueReading,
+                    isImporting = isImporting,
+                    isOpeningComic = isLoadingComic,
+                    onImportFolderClick = { folderPickerLauncher.launch(null) },
+                    onImportFilesClick = {
+                      filePickerLauncher.launch(
+                        arrayOf(
+                          "application/pdf",
+                          "application/zip",
+                          "application/x-cbz",
+                          "application/vnd.comicbook+zip",
+                          "application/x-cbr",
+                          "application/vnd.comicbook-rar",
+                          "application/x-rar-compressed",
+                          "application/octet-stream",
+                          "*/*",
+                        )
+                      )
+                    },
+                    onOpenComic = { viewModel.openLocalComic(it) },
+                    onDeleteComic = { viewModel.deleteLocalComic(it) },
+                  )
+
+                  KomaTab.HISTORIES -> HistoriesScreen(
+                    webHistory = webHistory,
+                    recentLocalComics = continueReading,
+                    onOpenWebUrl = { viewModel.openWebUrl(it) },
+                    onOpenLocalComic = { viewModel.openLocalComic(it) },
+                    onToggleBookmark = { url, title -> viewModel.toggleBookmark(url, title) },
+                    onDeleteHistoryItem = { viewModel.deleteHistoryItem(it) },
+                    onClearHistory = { viewModel.clearUnbookmarkedHistory() },
+                  )
+
+                  KomaTab.SAVED -> SavedScreen(
+                    bookmarkedChapters = bookmarkedHistory,
+                    pinnedSites = pinnedSites,
+                    onOpenWebUrl = { viewModel.openWebUrl(it) },
+                    onToggleBookmark = { url, title -> viewModel.toggleBookmark(url, title) },
+                  )
+
+                  KomaTab.SETTINGS -> SettingsScreen(
+                    prefs = prefs,
+                    fingerprints = viewModel.signingFingerprints,
+                    domainRules = blockedDomains,
+                    isSyncing = isSyncing,
+                    isCheckingUpdate = isCheckingUpdate,
+                    onSignInGoogle = { viewModel.signInWithGoogle(context) },
+                    onSignOutGoogle = { viewModel.signOutGoogle() },
+                    onSaveGoogleClientId = { viewModel.saveGoogleWebClientId(it) },
+                    onSaveGistConfig = { token, id -> viewModel.saveGistConfig(token, id) },
+                    onPushGist = { viewModel.pushGistBackup() },
+                    onPullGist = { viewModel.pullGistBackup() },
+                    onExportJsonClick = { exportBackupLauncher.launch("komavault_backup.json") },
+                    onImportJsonClick = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                    onToggleAdShield = { viewModel.setAdShieldEnabled(it) },
+                    onAddBlockedDomain = { viewModel.addCustomBlockedDomain(it) },
+                    onRemoveDomainRule = { viewModel.removeDomainRule(it) },
+                    onToggleKeepScreenOn = { viewModel.setKeepScreenOn(it) },
+                    onToggleVolumeKeys = { viewModel.setVolumeKeyNavigation(it) },
+                    onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
+                    onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                  )
+                }
+
+                if (!useRail) {
+                  KomaVaultFloatingDock(
+                    selectedTab = selectedTab,
+                    onSelectTab = { viewModel.selectTab(it) },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Non-crashing RAR5 / file open info dialog
+    readerErrorDialog?.let { err ->
+      AlertDialog(
+        onDismissRequest = { viewModel.dismissReaderErrorDialog() },
+        containerColor = Surface800,
+        title = { Text(err.title, color = Zinc100) },
+        text = { Text(err.message, color = Zinc300) },
+        confirmButton = {
+          TextButton(onClick = { viewModel.dismissReaderErrorDialog() }) {
+            Text("OK", color = Indigo400)
+          }
+        },
+      )
+    }
+
+    // Global GitHub Release Auto-Updater Dialog
+    availableUpdate?.let { update ->
+      KomaVaultUpdateDialog(
+        updateInfo = update,
+        onDownloadClick = { url ->
+          if (GithubUpdaterService.isSafeHttpsUrl(url)) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+              context.startActivity(intent)
+            } catch (_: ActivityNotFoundException) {
+              scope.launch { snackbarHostState.showSnackbar("No browser app available to open GitHub") }
+            }
+          }
+          viewModel.dismissUpdateDialog()
+        },
+        onDismiss = { viewModel.dismissUpdateDialog() },
+      )
+    }
+  }
+}

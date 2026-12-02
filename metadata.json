@@ -1,0 +1,6 @@
+{
+  "name": "KomaVault",
+  "description": "Universal ad-free in-app web reader and 100% free offline CBZ, CBR, ZIP, PDF, and folder manga/manhwa/manhua reader with cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,94 @@
+<resources>
+    <string name="app_name">KomaVault</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_web">Web</string>
+    <string name="nav_local">Local</string>
+    <string name="nav_histories">Histories</string>
+    <string name="nav_saved">Saved</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Header & Common -->
+    <string name="cd_search">Search</string>
+    <string name="cd_settings">Open Settings</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_more_options">More options</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_open">Open</string>
+
+    <!-- Web Hub -->
+    <string name="web_segment_sources">Sources</string>
+    <string name="web_segment_saved">Saved</string>
+    <string name="web_jump_folders">Folders</string>
+    <string name="web_input_placeholder">example.com or search…</string>
+    <string name="web_add_site_cd">Save website to Installed readers</string>
+    <string name="web_installed_readers">Installed readers</string>
+    <string name="web_quick_actions">Quick actions &amp; capture</string>
+    <string name="web_action_add_source">Add Site Source</string>
+    <string name="web_action_resume_last">Resume Last Web Chapter</string>
+    <string name="web_action_open_bookmarks">Open Saved Bookmarks</string>
+    <string name="web_dialog_add_title">Add Site Source</string>
+    <string name="web_dialog_edit_title">Edit Site Source</string>
+    <string name="web_field_name">Site Name</string>
+    <string name="web_field_url">Website URL</string>
+    <string name="web_field_category">Category</string>
+
+    <!-- Web Reader -->
+    <string name="reader_shield_label">Shield %1$d</string>
+    <string name="reader_shield_paused">Paused</string>
+    <string name="reader_desktop_mode">Desktop Mode</string>
+    <string name="reader_dimmer">Eye-Care Dimmer</string>
+    <string name="reader_bookmark_saved">Chapter bookmarked</string>
+    <string name="reader_bookmark_removed">Bookmark removed</string>
+
+    <!-- Local Library -->
+    <string name="local_import_folder">Import Folder</string>
+    <string name="local_import_files">Import Files</string>
+    <string name="local_continue_reading">Continue Reading</string>
+    <string name="local_all_library">Offline Library</string>
+    <string name="local_search_placeholder">Search comics, series, formats…</string>
+    <string name="local_empty_title">Your Offline Vault is Empty</string>
+    <string name="local_empty_desc">Import .cbz, .cbr, .zip, .pdf files or manga folders from Downloads, Telegram, or SD card to read 100% offline.</string>
+
+    <!-- Offline Reader -->
+    <string name="offline_mode_webtoon">Webtoon</string>
+    <string name="offline_mode_rtl">Manga (RTL)</string>
+    <string name="offline_mode_ltr">Comic (LTR)</string>
+    <string name="offline_auto_scroll">Auto-Scroll</string>
+    <string name="offline_brightness">Brightness</string>
+    <string name="offline_keep_screen_on">Keep Screen On</string>
+    <string name="offline_volume_keys">Volume Key Turn</string>
+    <string name="offline_rar5_title">Unsupported CBR Archive</string>
+
+    <!-- Histories & Saved -->
+    <string name="histories_title">Reading Histories</string>
+    <string name="histories_clear_all">Clear History</string>
+    <string name="histories_empty_title">No Reading History Yet</string>
+    <string name="histories_empty_desc">Web chapters and local comics you open will appear here for 1-tap resume.</string>
+    <string name="saved_title">Saved &amp; Bookmarks</string>
+    <string name="saved_empty_title">No Saved Chapters Yet</string>
+    <string name="saved_empty_desc">Tap the bookmark icon while reading any web chapter to save it here.</string>
+
+    <!-- Settings -->
+    <string name="settings_account_sync">Account &amp; Cloud Sync</string>
+    <string name="settings_google_signin">Sign in with Google</string>
+    <string name="settings_google_signout">Sign Out</string>
+    <string name="settings_copy_sha1">Copy SHA-1</string>
+    <string name="settings_gist_sync">Private GitHub Gist Sync</string>
+    <string name="settings_local_backup">Offline JSON Backup</string>
+    <string name="settings_export_json">Export JSON</string>
+    <string name="settings_import_json">Import JSON</string>
+    <string name="settings_ad_shield">Ad &amp; Popup Shield</string>
+    <string name="settings_reader_defaults">Offline Reader Defaults</string>
+    <string name="settings_updates_section">App Updates</string>
+    <string name="settings_check_updates">Check for Updates</string>
+
+    <!-- Update Dialog -->
+    <string name="update_dialog_title">KomaVault Update Available</string>
+    <string name="update_no_uninstall">Installs directly over your current app — no uninstall needed</string>
+    <string name="update_download_github">Download Update on GitHub</string>
+    <string name="update_later">Later</string>
+</resources>

@@ -1,0 +1,287 @@
+name: Build & Release KomaVault APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Optional custom release notes (defaults to remote.json releaseNotes)'
+        required: false
+        default: ''
+  schedule:
+    # Runs every 5 days to keep the persistent keystore cache alive permanently
+    - cron: '0 0 */5 * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: komavault-apk-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Persistent Keystore Cache Keep-Alive Job (runs ONLY on 5-day cron)
+  # ---------------------------------------------------------------------------
+  keep-keystore-cache:
+    name: Keep Persistent Keystore Cache Alive
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check committed keystore
+        id: check_committed
+        run: |
+          if [ -s "debug.keystore.base64" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Committed debug.keystore.base64 keeps SHA-1 permanent without cache."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore & refresh persistent keystore cache
+        if: steps.check_committed.outputs.exists == 'false'
+        uses: actions/cache@v4
+        with:
+          path: .keystore-cache
+          key: komavault-release-keystore-v1-${{ github.run_id }}
+          restore-keys: |
+            komavault-release-keystore-v1-
+
+      - name: Ensure persistent PKCS12 upload-key.jks exists in cache
+        if: steps.check_committed.outputs.exists == 'false'
+        run: |
+          mkdir -p .keystore-cache
+          if [ ! -s ".keystore-cache/upload-key.jks" ]; then
+            keytool -genkeypair -v \
+              -storetype PKCS12 \
+              -keystore .keystore-cache/upload-key.jks \
+              -alias upload \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "komavault-persistent-key" \
+              -keypass "komavault-persistent-key" \
+              -dname "CN=KomaVault, OU=Android, O=KomaVault, L=Unknown, ST=Unknown, C=US"
+          else
+            echo "Persistent upload-key.jks refreshed successfully."
+          fi
+
+  # ---------------------------------------------------------------------------
+  # 2. Build Signed & R8-Minified KomaVault Release APK & Publish Release
+  # ---------------------------------------------------------------------------
+  build-apk:
+    name: Build Signed KomaVault APK
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Accept Android SDK licenses cleanly
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Ensure Gradle Wrapper is present and executable
+        run: |
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 9.3.1
+          fi
+          chmod +x gradlew
+
+      - name: Restore persistent keystore cache (Tier 3 fallback)
+        uses: actions/cache@v4
+        with:
+          path: .keystore-cache
+          key: komavault-release-keystore-v1-${{ github.run_id }}
+          restore-keys: |
+            komavault-release-keystore-v1-
+
+      - name: Resolve Signing Keystore (Zero-Secret 3-Tier Fallback)
+        env:
+          SECRET_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          TARGET_KEYSTORE="$GITHUB_WORKSPACE/my-upload-key.jks"
+          rm -f "$TARGET_KEYSTORE"
+
+          normalize_alias_to_upload() {
+            local ks_file="$1"
+            local s_pass="$2"
+            local k_pass="$3"
+            local current_alias="$4"
+
+            if [ -z "$current_alias" ]; then
+              current_alias="$(keytool -list -keystore "$ks_file" -storepass "$s_pass" 2>/dev/null \
+                | awk -F',' '/PrivateKeyEntry/ {print $1; exit}' | xargs || true)"
+            fi
+
+            if [ -n "$current_alias" ] && [ "$current_alias" != "upload" ]; then
+              keytool -changealias \
+                -keystore "$ks_file" \
+                -storepass "$s_pass" \
+                -alias "$current_alias" \
+                -destalias "upload" \
+                -keypass "$k_pass"
+            fi
+          }
+
+          if [ -n "$SECRET_KEYSTORE_BASE64" ] && [ -n "$SECRET_KEYSTORE_PASSWORD" ]; then
+            echo "::notice::Signing with Tier 1 GitHub Secrets keystore."
+            printf '%s' "$SECRET_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$TARGET_KEYSTORE"
+            RESOLVED_STORE_PASS="$SECRET_KEYSTORE_PASSWORD"
+            RESOLVED_KEY_PASS="${SECRET_KEY_PASSWORD:-$SECRET_KEYSTORE_PASSWORD}"
+            normalize_alias_to_upload "$TARGET_KEYSTORE" "$RESOLVED_STORE_PASS" "$RESOLVED_KEY_PASS" "${SECRET_KEY_ALIAS:-}"
+            SIGNING_SOURCE="github-secrets"
+
+          elif [ -s "debug.keystore.base64" ]; then
+            echo "::notice::No GitHub secrets configured; using Tier 2 committed debug.keystore.base64 (permanent SHA-1)."
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > "$TARGET_KEYSTORE"
+            RESOLVED_STORE_PASS="android"
+            RESOLVED_KEY_PASS="android"
+            normalize_alias_to_upload "$TARGET_KEYSTORE" "$RESOLVED_STORE_PASS" "$RESOLVED_KEY_PASS" ""
+            SIGNING_SOURCE="committed-debug-keystore"
+
+          else
+            echo "::notice::Using Tier 3 persistent cached PKCS12 upload-key.jks."
+            mkdir -p .keystore-cache
+            CACHED_KS=".keystore-cache/upload-key.jks"
+            RESOLVED_STORE_PASS="komavault-persistent-key"
+            RESOLVED_KEY_PASS="komavault-persistent-key"
+
+            if [ ! -s "$CACHED_KS" ]; then
+              keytool -genkeypair -v \
+                -storetype PKCS12 \
+                -keystore "$CACHED_KS" \
+                -alias upload \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -storepass "$RESOLVED_STORE_PASS" \
+                -keypass "$RESOLVED_KEY_PASS" \
+                -dname "CN=KomaVault, OU=Android, O=KomaVault, L=Unknown, ST=Unknown, C=US"
+            fi
+
+            cp "$CACHED_KS" "$TARGET_KEYSTORE"
+            SIGNING_SOURCE="cached-pkcs12-keystore"
+          fi
+
+          echo "KEYSTORE_PATH=$TARGET_KEYSTORE" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$RESOLVED_STORE_PASS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$RESOLVED_KEY_PASS" >> "$GITHUB_ENV"
+          echo "SIGNING_SOURCE=$SIGNING_SOURCE" >> "$GITHUB_ENV"
+
+          SHA1_FP="$(keytool -list -v -keystore "$TARGET_KEYSTORE" -storepass "$RESOLVED_STORE_PASS" -alias upload 2>/dev/null \
+            | awk '/SHA1:/ {print $2; exit}' || true)"
+          echo "Signing source: $SIGNING_SOURCE | SHA-1: $SHA1_FP"
+
+      - name: Extract Version Metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          VERSION_CODE="$(grep -E '^\s*versionCode\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*=\s*([0-9]+).*/\1/')"
+          VERSION_NAME="$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*=\s*"([^"]+)".*/\1/')"
+          APK_FILENAME="KomaVault-v${VERSION_NAME}.apk"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_filename=${APK_FILENAME}" >> "$GITHUB_OUTPUT"
+          echo "Building KomaVault v${VERSION_NAME} (versionCode=${VERSION_CODE})"
+
+      - name: Build Signed R8-Minified Release APK
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Verify & Rename Signed Release APK
+        id: package
+        run: |
+          set -euo pipefail
+          RAW_APK="$(find app/build/outputs/apk/release -maxdepth 2 -name '*.apk' ! -name '*-unsigned.apk' | head -n 1 || true)"
+          if [ -z "$RAW_APK" ] || [ ! -f "$RAW_APK" ]; then
+            echo "::error::Signed release APK not found."
+            exit 1
+          fi
+
+          mkdir -p dist
+          FINAL_APK="dist/${{ steps.meta.outputs.apk_filename }}"
+          cp "$RAW_APK" "$FINAL_APK"
+
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify "$FINAL_APK"
+          fi
+
+          APK_SHA256="$(sha256sum "$FINAL_APK" | awk '{print $1}')"
+          APK_SIZE_MB="$(awk "BEGIN {printf \"%.2f\", $(stat -c%s "$FINAL_APK")/1048576}")"
+          echo "apk_path=${FINAL_APK}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "apk_size_mb=${APK_SIZE_MB}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Signed APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KomaVault-v${{ steps.meta.outputs.version_name }}
+          path: ${{ steps.package.outputs.apk_path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish Signed APK to GitHub Releases
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag_name }}
+          APK_PATH: ${{ steps.package.outputs.apk_path }}
+          INPUT_NOTES: ${{ github.event.inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          NOTES="$INPUT_NOTES"
+          if [ -z "$NOTES" ] && [ -f "remote.json" ]; then
+            NOTES="$(jq -r '.releaseNotes // empty' remote.json || true)"
+          fi
+          if [ -z "$NOTES" ]; then
+            NOTES="KomaVault v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})."
+          fi
+
+          {
+            printf '### KomaVault v%s (Build %s)\n\n' "${{ steps.meta.outputs.version_name }}" "${{ steps.meta.outputs.version_code }}"
+            printf '%s\n\n' "$NOTES"
+            printf -- '---\n'
+            printf '**In-Place Upgrade:** Installs directly over your current KomaVault app — **no uninstall needed** and all local library & history data is preserved.\n\n'
+            printf -- '- **APK Size:** %s MB (R8 minified & shrunk)\n' "${{ steps.package.outputs.apk_size_mb }}"
+            printf -- '- **SHA-256:** `%s`\n' "${{ steps.package.outputs.apk_sha256 }}"
+            printf -- '- **Signing Key:** `%s`\n' "${SIGNING_SOURCE}"
+          } > release_notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release edit "$TAG" --title "KomaVault v${{ steps.meta.outputs.version_name }}" --notes-file release_notes.md --latest
+          else
+            gh release create "$TAG" "$APK_PATH" \
+              --title "KomaVault v${{ steps.meta.outputs.version_name }}" \
+              --notes-file release_notes.md \
+              --latest
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$GITHUB_WORKSPACE/my-upload-key.jks"

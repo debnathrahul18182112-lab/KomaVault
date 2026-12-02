@@ -1,0 +1,253 @@
+================================================================================
+KOMAVAULT — ENHANCED GOOGLE AI STUDIO MASTER PROMPT (BUILD 1 — PRODUCTION SPEC)
+Repository: debnathrahul18182112-lab/KomaVault
+Package ID: com.rahuldebnath.komavault
+App Name:   KomaVault
+================================================================================
+
+Build a complete, zero-error, production-ready native Android app named **KomaVault**
+using **Kotlin**, **Jetpack Compose (Material 3)**, **Room Database**, **Coroutines/Flow**,
+**Coil**, and **DataStore Preferences**.
+
+KomaVault unifies two flagship experiences inside one sleek, obsidian-dark Android app:
+1. **Universal Ad-Free In-App Web Reader & Site Hub** — Save, search, and open ANY
+   website directly inside KomaVault's built-in full-screen reader (zero Chrome handoff,
+   3-layer ad & popup shield, persistent logins/cookies, auto-history).
+2. **100% Free Offline Manga / Manhwa / Manhua Reader** — Import and read `.cbz`,
+   `.cbr` (RAR4 + safe RAR5 handling), `.zip`, `.pdf`, and local image/series folders
+   downloaded from anywhere on the phone (Downloads, Telegram, browsers, SD card).
+
+--------------------------------------------------------------------------------
+1. PINNED BUILD & DEPENDENCY VERSIONS (ZERO GRADLE / KOTLIN MISMATCHES)
+--------------------------------------------------------------------------------
+Use these exact compatible versions so `./gradlew assembleRelease` compiles cleanly
+on JDK 21 + Ubuntu GitHub Actions runners on the very first run:
+- `compileSdk = 35`, `targetSdk = 35`, `minSdk = 26`
+- Android Gradle Plugin (AGP): `8.7.3`
+- Kotlin: `2.0.21` + Compose Compiler Gradle plugin (`org.jetbrains.kotlin.plugin.compose`)
+- KSP: `2.0.21-1.0.27` (use `ksp(...)` for Room — NEVER use deprecated `kapt`)
+- Jetpack Compose BOM: `2024.12.01` (`material3`, `material-icons-extended`, `ui`, `foundation`)
+- Room: `2.6.1` (`room-runtime`, `room-ktx`, `ksp room-compiler`)
+- Coil: `2.7.0` (`coil-compose`)
+- OkHttp: `4.12.0` + Gson: `2.11.0`
+- DataStore Preferences: `1.1.1`
+- DocumentFile: `1.0.1`
+- CBR / RAR4 extractor: `com.github.junrar:junrar:7.5.5`
+- 1-Tap Google Sign-In (Credential Manager):
+  - `androidx.credentials:credentials:1.3.0`
+  - `androidx.credentials:credentials-play-services-auth:1.3.0`
+  - `com.google.android.libraries.identity.googleid:googleid:1.1.1`
+- Enable `buildFeatures { compose = true; buildConfig = true }` in `app/build.gradle.kts`.
+- Include Gradle Wrapper files (`gradlew`, `gradle/wrapper/gradle-wrapper.properties`
+  targeting Gradle `8.10.2`) so GitHub Actions builds cleanly out of the box.
+
+--------------------------------------------------------------------------------
+2. VISUAL DESIGN SYSTEM (EXACT KOMATRACK OBSIDIAN THEME + TWO-TONE BRANDING)
+--------------------------------------------------------------------------------
+Match the exact KomaTrack dark obsidian design tokens across every screen, card,
+modal, bottom sheet, and reader HUD:
+
+`ui/theme/Color.kt`:
+- Surface950 = Color(0xFF09090B)  // Main background
+- Surface900 = Color(0xFF111115)  // Top header, floating dock, bottom sheets
+- Surface800 = Color(0xFF18181E)  // Primary cards and expandable panels
+- Surface700 = Color(0xFF23232C)  // Input fields, filter chips, active pills
+- Zinc100    = Color(0xFFF4F4F5)  // Primary titles & icons
+- Zinc200    = Color(0xFFE4E4E7)  // Section headers
+- Zinc300    = Color(0xFFD4D4D8)  // Body text
+- Zinc400    = Color(0xFFA1A1AA)  // Subtitles & URLs
+- Zinc500    = Color(0xFF71717A)  // Placeholders & timestamps
+- Zinc700    = Color(0xFF3F3F46)  // Dividers
+- Zinc800    = Color(0xFF27272A)  // 1dp subtle card strokes
+- Indigo500  = Color(0xFF6366F1)  // Primary brand accent & selected tab ring
+- Indigo400  = Color(0xFF818CF8)  // "Vault" brand highlight & focus states
+- Indigo600  = Color(0xFF4F46E5)  // Primary CTA button fill
+- Blue500    = Color(0xFF3B82F6)  // Active segmented pills & "+" Add button
+- Sky400     = Color(0xFF38BDF8)  // Links & web reader indicators
+- Emerald500 = Color(0xFF10B981)  // "Manga" pill badge, Shield ON, Sync OK
+- Emerald400 = Color(0xFF34D399)  // Active status text
+- Amber400   = Color(0xFFFBBF24)  // Bookmarks, favorites, Manhwa accents
+- Pink500    = Color(0xFFEC4899)  // Manhua category badge
+- Red400     = Color(0xFFF87171)  // Destructive actions & blocked ad counter
+
+`ui/theme/Type.kt` & Branding:
+- Display/Headings: Plus Jakarta Sans (clean SansSerif fallback with tight letter-spacing)
+- Body/Controls: Inter (clean SansSerif fallback)
+- Monospace (URLs, page counters, SHA-1, version tags): JetBrains Mono (Monospace fallback)
+- **Two-Tone App Header Wordmark:** Render **Koma** in `Zinc100` (`#F4F4F5`) + **Vault**
+  in `Indigo400` (`#818CF8`), ExtraBold, inside a sleek top bar with Search & Settings icons.
+- **Custom Adaptive Launcher Icon (`res/drawable/ic_launcher_*.xml`):**
+  Dark obsidian `#09090B` background with a clean geometric open-page / vault shield
+  monogram in `Indigo500` -> `Sky400` gradient.
+- Edge-to-edge layout (`enableEdgeToEdge()`) with a sleek dark floating bottom navigation
+  dock: **Web** · **Local** · **Histories** · **Saved** · **Settings**.
+
+--------------------------------------------------------------------------------
+3. FEATURE 1 — UNIVERSAL AD-FREE IN-APP WEB READER ("WEB" TAB)
+--------------------------------------------------------------------------------
+Build a clean, modern Sources & Web Hub layout:
+- **Top Segmented Controls:** `Sources` | `Saved` pill switcher + quick jump to `Folders`.
+- **Category Filter Chips:** `All`, `Manga`, `Manhwa`, `Manhua`, `Other`.
+- **Universal Website Input & Search Bar:**
+  - Rounded `Surface700` field with a Globe icon, placeholder `"example.com or search..."`,
+    and a prominent `Blue500` **`+`** button next to it.
+  - Typing ANY URL (e.g., `comix.to`, `mangadex.org`, or any site on the internet) and
+    pressing Enter/Go opens it immediately inside KomaVault's full-screen in-app reader
+    (auto-prepending `https://` if omitted; if the user types plain search words instead
+    of a domain, open a clean in-app web search). NEVER hand off to Chrome.
+  - Tapping **`+`** opens a quick sheet/dialog to permanently save that website to
+    `Installed readers` with custom Name, URL, and Category badge (`Manga`, `Manhwa`,
+    `Manhua`, `Other`).
+- **Installed Readers (Expandable Card):**
+  - Pre-seeded on first launch with **Comix** (`comix.to · Manga reader`, Emerald `Manga`
+    badge).
+  - Tap any site to launch the full-screen In-App Web Reader directly.
+  - Long-press or 3-dot menu to Pin, Edit, or Delete any saved site.
+- **Manual Web Capture / Quick Actions (Expandable Card):**
+  - `Add Site Source`, `Resume Last Web Chapter`, and `Open Saved Bookmarks`.
+
+In-App Ad-Free WebView Reader (`ui/web/WebReaderScreen.kt`):
+- Full-screen Compose `AndroidView` hosting `android.webkit.WebView` (zero external browser UI).
+- **3-Layer Ad & Popup Shield:**
+  1. **Network Request Blocker (`shouldInterceptRequest`):** Fast O(1) domain/host lookup
+     against a curated built-in blocklist (doubleclick, googlesyndication, googleadservices,
+     popads, popcash, propellerads, adsterra, exoclick, juicyads, mgid, taboola, outbrain,
+     hilltopads, clickadu, ad-maven, a-ads, trafficjunky, adroll, taboola, revcontent, etc.)
+     plus user-added custom blocked domains in Room (`BlockedDomainEntity`). Blocked
+     requests return an empty `204` `WebResourceResponse` and increment a live `blockedCount`.
+  2. **Strict Popup & Redirect Guard:** `setSupportMultipleWindows(false)`,
+     `javaScriptCanOpenWindowsAutomatically = false`. In `shouldOverrideUrlLoading`, block
+     `intent://`, `market://`, `tel:`, betting/spam redirect domains, and off-domain popup
+     hijacks while Shield is ON; keep all legitimate `http/https` navigation strictly in-app.
+  3. **Cosmetic Ad Hider (`onPageFinished`):** Inject lightweight, non-destructive CSS/JS
+     hiding common sticky bottom/top ad banners, ad iframes, and floating popunder overlays
+     without affecting manga page `<img>` or `<canvas>` elements.
+- **Immersive Reader Toolbar (Auto-Hiding on Scroll):**
+  - Back, Forward, editable URL bar, **Shield Toggle Chip** (shows live blocked count e.g.
+    `Shield 12`; 1 tap pauses/whitelists current domain if a site needs a Cloudflare check),
+    **Save/Bookmark Chapter** icon, **Reader Dimmer / Eye-Care** toggle, **Desktop Mode**
+    toggle, and Reload.
+- **Persistent Login & Auto-History:**
+  - Enable `CookieManager` (first-party + third-party cookies), `domStorageEnabled = true`,
+    `javaScriptEnabled = true`, and a clean modern Android Mobile Chrome User-Agent.
+  - Automatically save visited pages/chapters to Room (`WebHistoryEntity`: title, url,
+    domain, lastVisitedAt) so users can resume from **Histories** in 1 tap.
+
+--------------------------------------------------------------------------------
+4. FEATURE 2 — 100% FREE OFFLINE READER ("LOCAL" TAB)
+--------------------------------------------------------------------------------
+Import and read manga/manhwa/manhua files downloaded from anywhere on the phone
+(Downloads, Telegram, browsers, SD card) completely free and offline:
+- **Scoped-Storage Safe Imports:**
+  - Pick entire folders via `ActivityResultContracts.OpenDocumentTree()` (persisting URI
+    permissions with `takePersistableUriPermission`) AND individual files via
+    `ActivityResultContracts.OpenMultipleDocuments()`.
+  - Register `ACTION_VIEW` intent filters in `AndroidManifest.xml` for `.cbz`, `.cbr`,
+    `.zip`, and `.pdf` so tapping a file in any File Manager or Telegram opens it in KomaVault.
+- **Format Engines (`data/reader/` — Memory-Safe, Zero OOM):**
+  - **`.cbz` & `.zip`:** Native `ZipFile` / `ZipInputStream` indexed into a managed LRU
+    temp cache (`cacheDir/reader_cache/<hash>/`, auto-pruning older archives to keep
+    storage tiny) for instant random-access page loading.
+  - **`.cbr` (RAR4 & Safe RAR5 Handling):** Extract RAR4 cleanly via `junrar:7.5.5`. If a
+    RAR5 or password-protected archive is encountered, catch gracefully and show a clear,
+    non-crashing info dialog suggesting `.cbz`/unpacked folder instead of crashing.
+  - **`.pdf`:** Native `android.graphics.pdf.PdfRenderer` rendering crisp bitmaps on
+    `Dispatchers.IO` with proper `ParcelFileDescriptor` lifecycle cleanup.
+  - **Image Folders & Series Grouping:** Scan folders containing `.jpg`/`.jpeg`/`.png`/`.webp`
+    or nested chapter archives, grouping multi-chapter folders cleanly with natural
+    alphanumeric sorting (`ch2` before `ch10`, `page_2` before `page_10`).
+- **Offline Library UI:**
+  - `"Continue Reading"` horizontal carousel at top + 2/3-column cover grid with
+    auto-extracted first-page thumbnails cached in `cacheDir/covers/`.
+  - Crisp format pill (`CBZ`, `CBR`, `PDF`, `DIR`), progress bar (`18 / 46`), Search bar,
+    and Sort menu (`Recently Read`, `Title A-Z`, `Recently Added`, `Unread`).
+- **Native Offline Reader (`ui/reader/OfflineReaderScreen.kt`):**
+  - 3 Reading Modes: **Vertical Webtoon / Long-Strip** (gapless `LazyColumn` with smooth
+    pinch-to-zoom), **Right-to-Left (Manga)**, and **Left-to-Right (Comic)**.
+  - Double-tap zoom (1x <-> 2.5x), pan when zoomed, tap center to toggle HUD, tap left/right
+    zones to turn pages, optional **Volume Key page turn**, **Auto-Scroll speed slider**
+    (for hands-free Manhwa reading), **Brightness override**, **Keep Screen On**, and
+    live page scrubber slider.
+  - Auto-save `currentPage`, `totalPages`, `readingMode`, and `lastReadAt` in Room.
+
+--------------------------------------------------------------------------------
+5. FEATURE 3 — 1-TAP GOOGLE ACCOUNT SIGN-IN & CROSS-DEVICE SYNC
+--------------------------------------------------------------------------------
+Build a zero-crash, multi-option cloud sync system inside **Settings -> Account & Sync**:
+- **1-Tap Native Android Google Account Picker:**
+  - Wire **Android Credential Manager** (`GetGoogleIdOption`) so tapping **"Sign in with
+    Google"** displays the native Android account sheet of the phone's Google accounts
+    (no password typing needed).
+  - Read `GOOGLE_WEB_CLIENT_ID` from DataStore (user-editable in Settings) OR `BuildConfig`
+    (defaulting safely to `""` so Build 1 compiles and runs with zero secrets).
+  - Display the app's **current Signing SHA-1** right inside Settings (computed via
+    `PackageManager.GET_SIGNING_CERTIFICATES`) with a 1-tap **Copy SHA-1** button + a
+    3-step inline setup tip if `GOOGLE_WEB_CLIENT_ID` is blank.
+  - When signed in with Google Drive `appDataFolder` scope, merge-sync `SavedSites`,
+    `WebHistory`, `Bookmarks`, and `LocalProgress` automatically across phones.
+- **Immediate Zero-Config Backup Sync (Works 100% on Build 1):**
+  - **Private GitHub Gist Sync** (Personal Access Token + Gist ID, matching KomaTrack's
+    `GistSyncService`) for instant cross-device sync.
+  - **1-Tap Local JSON Export / Import** via SAF for full offline backup/restore.
+
+--------------------------------------------------------------------------------
+6. ROOM DATABASE SCHEMA (`data/local/KomaVaultDatabase.kt`)
+--------------------------------------------------------------------------------
+1. `SavedSiteEntity` (`id`, `name`, `url`, `category`, `isPinned`, `isDefault`, `createdAt`)
+2. `WebHistoryEntity` (`id`, `title`, `url`, `domain`, `lastVisitedAt`, `isBookmarked`)
+3. `LocalComicEntity` (`id`, `title`, `uriString`, `format`, `seriesName`, `coverPath`,
+   `currentPage`, `totalPages`, `readingMode`, `lastReadAt`, `addedAt`)
+4. `BlockedDomainEntity` (`domain`, `isCustom`, `isWhitelisted`)
+
+--------------------------------------------------------------------------------
+7. PERMANENT BUILD, SIGNING, R8 & IN-APP UPDATER RULES (MANDATORY)
+--------------------------------------------------------------------------------
+A. **In-App GitHub Release Auto-Updater (`data/service/GithubUpdaterService.kt`):**
+   - Permanently locked to `debnathrahul18182112-lab/KomaVault`.
+   - Include repo-root `remote.json`:
+     ```json
+     {
+       "latestVersion": "1.0.0",
+       "latestVersionCode": 1,
+       "releaseNotes": "Initial release of KomaVault: Ad-free in-app web reader, CBZ/CBR/PDF offline reader, and cloud history sync.",
+       "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest"
+     }
+     ```
+   - Check both `https://raw.githubusercontent.com/debnathrahul18182112-lab/KomaVault/main/remote.json`
+     and `https://api.github.com/repos/debnathrahul18182112-lab/KomaVault/releases/latest`
+     silently on startup and manually in **Settings -> Check for Updates**.
+   - Show a clean KomaTrack-styled update dialog with version tag, release notes, a clear
+     note (*"Installs directly over your current app — no uninstall needed"*), and a
+     **"Download Update on GitHub"** button.
+
+B. **R8 Release Shrinking & Safe ProGuard (`app/build.gradle.kts` + `app/proguard-rules.pro`):**
+   - Enable `isMinifyEnabled = true` and `isShrinkResources = true` for `release`.
+   - Keep all Room `@Entity`/`@Dao`/`@Database` classes, Gson models, OkHttp/Coil internals,
+     Credential Manager / GoogleId classes, WebView JS interfaces, and `com.github.junrar.**`
+     (with `-dontwarn` for optional desktop/logging classes in junrar so R8 never fails).
+
+C. **Zero-Secret Persistent Signing GitHub Actions (`.github/workflows/build-apk.yml`):**
+   - Triggers: `push` to `main`, `workflow_dispatch`, and **5-day keep-alive cron**
+     (`schedule: - cron: '0 0 */5 * *'`).
+   - Runner: `ubuntu-latest` with `actions/checkout@v4` and `actions/setup-java@v4`
+     (`distribution: 'temurin'`, `java-version: '21'`). NEVER use `android-actions/setup-android@v3`;
+     accept licenses directly via `yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true`.
+   - **Zero-Secret Signing Fallback Chain (NEVER fail on missing secrets):**
+     1. If `secrets.KEYSTORE_BASE64` is set -> decode & use it.
+     2. Else if repo-root `debug.keystore.base64` exists -> decode & use it (keeps SHA-1
+        permanent forever for 1-Tap Google Sign-In!).
+     3. Else restore/cache a persistent PKCS12 `upload-key.jks` via `actions/cache@v4`
+        (auto-generating once with `keytool` if missing).
+   - Run `chmod +x gradlew && ./gradlew assembleRelease`, rename APK to
+     `KomaVault-v<versionName>.apk`, upload workflow artifact, and publish/update the
+     GitHub Release (`permissions: contents: write`) on `push` to `main` (skipping release
+     upload on scheduled keep-alive cron runs).
+
+--------------------------------------------------------------------------------
+8. OUTPUT EXPECTATIONS
+--------------------------------------------------------------------------------
+Generate the complete Android project (all Gradle scripts, wrapper properties, manifest,
+ProGuard rules, `remote.json`, `.github/workflows/build-apk.yml`, resources, and all
+Kotlin files) with zero stubs, zero unresolved references, and a clean, modern, bug-free
+UI from the very first build.
+================================================================================

@@ -1,0 +1,839 @@
+package com.example.ui.web
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.local.SavedSiteEntity
+import com.example.data.local.WebHistoryEntity
+import com.example.data.service.AdShieldEngine
+import com.example.ui.components.CategoryBadge
+import com.example.ui.theme.Amber400
+import com.example.ui.theme.Blue500
+import com.example.ui.theme.Emerald400
+import com.example.ui.theme.Emerald500
+import com.example.ui.theme.Indigo400
+import com.example.ui.theme.Indigo600
+import com.example.ui.theme.Red400
+import com.example.ui.theme.Sky400
+import com.example.ui.theme.Surface700
+import com.example.ui.theme.Surface800
+import com.example.ui.theme.Surface900
+import com.example.ui.theme.Zinc100
+import com.example.ui.theme.Zinc200
+import com.example.ui.theme.Zinc400
+import com.example.ui.theme.Zinc500
+import com.example.ui.theme.Zinc700
+import com.example.ui.theme.Zinc800
+
+private val webCategories = listOf("All", "Manga", "Manhwa", "Manhua", "Other")
+private val editableCategories = listOf("Manga", "Manhwa", "Manhua", "Other")
+
+@Composable
+fun WebHubScreen(
+  savedSites: List<SavedSiteEntity>,
+  bookmarkedChapters: List<WebHistoryEntity>,
+  latestWebVisit: WebHistoryEntity?,
+  adShieldEnabled: Boolean,
+  onOpenUrl: (String) -> Unit,
+  onSaveSite: (id: Long, name: String, url: String, category: String, pinned: Boolean) -> Unit,
+  onTogglePinSite: (SavedSiteEntity) -> Unit,
+  onDeleteSite: (SavedSiteEntity) -> Unit,
+  onJumpToLocalFolders: () -> Unit,
+  onOpenSavedTab: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var selectedSegment by rememberSaveable { mutableStateOf(0) } // 0 = Sources, 1 = Saved
+  var selectedCategory by rememberSaveable { mutableStateOf("All") }
+  var urlInput by rememberSaveable { mutableStateOf("") }
+  var readersExpanded by rememberSaveable { mutableStateOf(true) }
+  var quickActionsExpanded by rememberSaveable { mutableStateOf(true) }
+  var editingSite by remember { mutableStateOf<SavedSiteEntity?>(null) }
+  var showAddSiteDialog by remember { mutableStateOf(false) }
+
+  val filteredSites = remember(savedSites, selectedCategory) {
+    if (selectedCategory == "All") savedSites
+    else savedSites.filter { it.category.equals(selectedCategory, ignoreCase = true) }
+  }
+
+  Box(
+    modifier = modifier.fillMaxSize(),
+    contentAlignment = Alignment.TopCenter,
+  ) {
+    LazyColumn(
+      modifier = Modifier
+        .fillMaxSize()
+        .widthIn(max = 720.dp),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      // Top Segmented Controls: Sources | Saved + quick jump to Folders
+      item {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Surface(
+            color = Surface800,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Zinc800),
+          ) {
+            Row(modifier = Modifier.padding(4.dp)) {
+              SegmentPill(
+                label = stringResource(R.string.web_segment_sources),
+                selected = selectedSegment == 0,
+                onClick = { selectedSegment = 0 },
+                modifier = Modifier.testTag("web_segment_sources"),
+              )
+              SegmentPill(
+                label = stringResource(R.string.web_segment_saved),
+                selected = selectedSegment == 1,
+                onClick = { selectedSegment = 1 },
+                modifier = Modifier.testTag("web_segment_saved"),
+              )
+            }
+          }
+
+          Surface(
+            color = Surface800,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, Zinc800),
+            modifier = Modifier
+              .clip(RoundedCornerShape(12.dp))
+              .clickable(onClick = onJumpToLocalFolders)
+              .minimumInteractiveComponentSize()
+              .testTag("web_jump_folders_button"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.FolderOpen,
+                contentDescription = stringResource(R.string.web_jump_folders),
+                tint = Sky400,
+                modifier = Modifier.size(16.dp),
+              )
+              Text(
+                text = stringResource(R.string.web_jump_folders),
+                style = MaterialTheme.typography.labelLarge,
+                color = Zinc200,
+              )
+            }
+          }
+        }
+      }
+
+      // Universal Website Input & Search Bar + Blue500 "+" button
+      item {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          OutlinedTextField(
+            value = urlInput,
+            onValueChange = { urlInput = it },
+            placeholder = {
+              Text(
+                text = stringResource(R.string.web_input_placeholder),
+                color = Zinc500,
+                style = MaterialTheme.typography.bodyMedium,
+              )
+            },
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.Filled.Language,
+                contentDescription = null,
+                tint = Sky400,
+                modifier = Modifier.size(20.dp),
+              )
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedContainerColor = Surface700,
+              unfocusedContainerColor = Surface700,
+              focusedBorderColor = Indigo400,
+              unfocusedBorderColor = Zinc800,
+              focusedTextColor = Zinc100,
+              unfocusedTextColor = Zinc100,
+              cursorColor = Indigo400,
+            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(
+              onGo = {
+                if (urlInput.isNotBlank()) {
+                  onOpenUrl(urlInput)
+                }
+              }
+            ),
+            modifier = Modifier
+              .weight(1f)
+              .testTag("web_universal_url_input"),
+          )
+
+          Surface(
+            color = Blue500,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+              .size(54.dp)
+              .clip(RoundedCornerShape(16.dp))
+              .clickable {
+                editingSite = null
+                showAddSiteDialog = true
+              }
+              .testTag("web_add_site_plus_button"),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = stringResource(R.string.web_add_site_cd),
+                tint = Zinc100,
+                modifier = Modifier.size(26.dp),
+              )
+            }
+          }
+        }
+      }
+
+      // Shield Status Strip + Category Filter Chips
+      item {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Surface(
+            color = if (adShieldEnabled) Emerald500.copy(alpha = 0.14f) else Surface700,
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.dp, if (adShieldEnabled) Emerald500.copy(alpha = 0.4f) else Zinc800),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Shield,
+                contentDescription = null,
+                tint = if (adShieldEnabled) Emerald400 else Zinc500,
+                modifier = Modifier.size(14.dp),
+              )
+              Text(
+                text = if (adShieldEnabled) "Shield ON" else "Shield OFF",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (adShieldEnabled) Emerald400 else Zinc400,
+              )
+            }
+          }
+
+          webCategories.forEach { category ->
+            val selected = selectedCategory == category
+            Surface(
+              color = if (selected) Blue500 else Surface700,
+              shape = RoundedCornerShape(50),
+              border = BorderStroke(1.dp, if (selected) Blue500 else Zinc800),
+              modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable { selectedCategory = category }
+                .testTag("web_filter_$category"),
+            ) {
+              Text(
+                text = category,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) Zinc100 else Zinc400,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+              )
+            }
+          }
+        }
+      }
+
+      if (selectedSegment == 0) {
+        // Expandable Card: Installed Readers
+        item {
+          ExpandableHubCard(
+            title = stringResource(R.string.web_installed_readers),
+            countLabel = "${filteredSites.size}",
+            expanded = readersExpanded,
+            onToggle = { readersExpanded = !readersExpanded },
+          ) {
+            if (filteredSites.isEmpty()) {
+              Text(
+                text = "No readers in \"$selectedCategory\". Tap + to save any website.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Zinc400,
+                modifier = Modifier.padding(16.dp),
+              )
+            } else {
+              Column {
+                filteredSites.forEachIndexed { index, site ->
+                  if (index > 0) HorizontalDivider(color = Zinc800)
+                  InstalledReaderRow(
+                    site = site,
+                    onClick = { onOpenUrl(site.url) },
+                    onTogglePin = { onTogglePinSite(site) },
+                    onEdit = {
+                      editingSite = site
+                      showAddSiteDialog = true
+                    },
+                    onDelete = { onDeleteSite(site) },
+                  )
+                }
+              }
+            }
+          }
+        }
+
+        // Expandable Card: Quick Actions & Capture
+        item {
+          ExpandableHubCard(
+            title = stringResource(R.string.web_quick_actions),
+            countLabel = "3",
+            expanded = quickActionsExpanded,
+            onToggle = { quickActionsExpanded = !quickActionsExpanded },
+          ) {
+            Column {
+              QuickActionRow(
+                icon = Icons.Filled.Add,
+                iconTint = Blue500,
+                title = stringResource(R.string.web_action_add_source),
+                subtitle = "Save any manga, manhwa, or web novel domain",
+                onClick = {
+                  editingSite = null
+                  showAddSiteDialog = true
+                },
+                testTagName = "quick_action_add_source",
+              )
+              HorizontalDivider(color = Zinc800)
+              QuickActionRow(
+                icon = Icons.Filled.History,
+                iconTint = Sky400,
+                title = stringResource(R.string.web_action_resume_last),
+                subtitle = latestWebVisit?.title ?: "No recent web chapter yet — tap to open Comix",
+                onClick = { onOpenUrl(latestWebVisit?.url ?: "https://comix.to") },
+                testTagName = "quick_action_resume_last",
+              )
+              HorizontalDivider(color = Zinc800)
+              QuickActionRow(
+                icon = Icons.Filled.Bookmark,
+                iconTint = Amber400,
+                title = stringResource(R.string.web_action_open_bookmarks),
+                subtitle = "${bookmarkedChapters.size} bookmarked chapter(s)",
+                onClick = onOpenSavedTab,
+                testTagName = "quick_action_open_bookmarks",
+              )
+            }
+          }
+        }
+      } else {
+        // Inline Saved Bookmarks view inside Web Hub when "Saved" segment selected
+        item {
+          Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Surface800,
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, Zinc800),
+          ) {
+            if (bookmarkedChapters.isEmpty()) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Bookmark,
+                  contentDescription = null,
+                  tint = Amber400,
+                  modifier = Modifier.size(32.dp),
+                )
+                Text(
+                  text = stringResource(R.string.saved_empty_title),
+                  style = MaterialTheme.typography.titleMedium,
+                  color = Zinc100,
+                )
+                Text(
+                  text = stringResource(R.string.saved_empty_desc),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = Zinc400,
+                )
+              }
+            } else {
+              Column {
+                bookmarkedChapters.forEachIndexed { idx, item ->
+                  if (idx > 0) HorizontalDivider(color = Zinc800)
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clickable { onOpenUrl(item.url) }
+                      .minimumInteractiveComponentSize()
+                      .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Filled.Bookmark,
+                      contentDescription = null,
+                      tint = Amber400,
+                      modifier = Modifier.size(20.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Zinc100,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                      Text(
+                        text = item.domain,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Sky400,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (showAddSiteDialog) {
+    AddEditSiteDialog(
+      initialSite = editingSite,
+      prefillUrl = if (editingSite == null) urlInput else editingSite?.url.orEmpty(),
+      onDismiss = { showAddSiteDialog = false },
+      onConfirm = { name, url, category ->
+        onSaveSite(
+          editingSite?.id ?: 0L,
+          name,
+          url,
+          category,
+          editingSite?.isPinned ?: false,
+        )
+        showAddSiteDialog = false
+      },
+    )
+  }
+}
+
+@Composable
+private fun SegmentPill(
+  label: String,
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    color = if (selected) Blue500 else Surface800,
+    shape = RoundedCornerShape(10.dp),
+    modifier = modifier
+      .clip(RoundedCornerShape(10.dp))
+      .clickable(onClick = onClick),
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelLarge,
+      color = if (selected) Zinc100 else Zinc400,
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+  }
+}
+
+@Composable
+private fun ExpandableHubCard(
+  title: String,
+  countLabel: String,
+  expanded: Boolean,
+  onToggle: () -> Unit,
+  content: @Composable () -> Unit,
+) {
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    color = Surface800,
+    shape = MaterialTheme.shapes.large,
+    border = BorderStroke(1.dp, Zinc800),
+  ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .clickable(onClick = onToggle)
+          .minimumInteractiveComponentSize()
+          .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = Zinc200,
+          )
+          Surface(
+            color = Surface700,
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text(
+              text = countLabel,
+              style = MaterialTheme.typography.labelSmall,
+              color = Zinc400,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+          }
+        }
+        Icon(
+          imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+          contentDescription = null,
+          tint = Zinc400,
+        )
+      }
+      AnimatedVisibility(visible = expanded) {
+        Column {
+          HorizontalDivider(color = Zinc800)
+          content()
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun InstalledReaderRow(
+  site: SavedSiteEntity,
+  onClick: () -> Unit,
+  onTogglePin: () -> Unit,
+  onEdit: () -> Unit,
+  onDelete: () -> Unit,
+) {
+  var menuExpanded by remember { mutableStateOf(false) }
+  val domain = remember(site.url) { AdShieldEngine.extractDomain(site.url).ifBlank { site.url } }
+
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clickable(onClick = onClick)
+      .minimumInteractiveComponentSize()
+      .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)
+      .testTag("installed_reader_${site.name}"),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Box(
+      modifier = Modifier
+        .size(40.dp)
+        .clip(CircleShape)
+        .background(Surface700),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = site.name.take(1).uppercase(),
+        style = MaterialTheme.typography.titleMedium,
+        color = Indigo400,
+        fontWeight = FontWeight.Bold,
+      )
+    }
+
+    Column(modifier = Modifier.weight(1f)) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Text(
+          text = site.name,
+          style = MaterialTheme.typography.titleSmall,
+          color = Zinc100,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        if (site.isPinned) {
+          Icon(
+            imageVector = Icons.Filled.PushPin,
+            contentDescription = "Pinned",
+            tint = Amber400,
+            modifier = Modifier.size(13.dp),
+          )
+        }
+      }
+      Text(
+        text = "$domain · ${site.category} reader",
+        style = MaterialTheme.typography.bodySmall,
+        color = Zinc400,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+
+    CategoryBadge(category = site.category)
+
+    Box {
+      IconButton(onClick = { menuExpanded = true }) {
+        Icon(
+          imageVector = Icons.Filled.MoreVert,
+          contentDescription = stringResource(R.string.cd_more_options),
+          tint = Zinc400,
+        )
+      }
+      DropdownMenu(
+        expanded = menuExpanded,
+        onDismissRequest = { menuExpanded = false },
+        containerColor = Surface900,
+      ) {
+        DropdownMenuItem(
+          text = { Text(if (site.isPinned) "Unpin" else "Pin to top", color = Zinc100) },
+          leadingIcon = { Icon(Icons.Filled.PushPin, null, tint = Amber400) },
+          onClick = {
+            menuExpanded = false
+            onTogglePin()
+          },
+        )
+        DropdownMenuItem(
+          text = { Text("Edit", color = Zinc100) },
+          leadingIcon = { Icon(Icons.Filled.Edit, null, tint = Sky400) },
+          onClick = {
+            menuExpanded = false
+            onEdit()
+          },
+        )
+        DropdownMenuItem(
+          text = { Text("Delete", color = Red400) },
+          leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Red400) },
+          onClick = {
+            menuExpanded = false
+            onDelete()
+          },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun QuickActionRow(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  iconTint: androidx.compose.ui.graphics.Color,
+  title: String,
+  subtitle: String,
+  onClick: () -> Unit,
+  testTagName: String,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clickable(onClick = onClick)
+      .minimumInteractiveComponentSize()
+      .padding(horizontal = 16.dp, vertical = 14.dp)
+      .testTag(testTagName),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Box(
+      modifier = Modifier
+        .size(38.dp)
+        .clip(RoundedCornerShape(10.dp))
+        .background(iconTint.copy(alpha = 0.16f)),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = title,
+        tint = iconTint,
+        modifier = Modifier.size(20.dp),
+      )
+    }
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = Zinc100,
+      )
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodySmall,
+        color = Zinc400,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
+}
+
+@Composable
+private fun AddEditSiteDialog(
+  initialSite: SavedSiteEntity?,
+  prefillUrl: String,
+  onDismiss: () -> Unit,
+  onConfirm: (name: String, url: String, category: String) -> Unit,
+) {
+  var name by remember { mutableStateOf(initialSite?.name.orEmpty()) }
+  var url by remember { mutableStateOf(prefillUrl) }
+  var category by remember { mutableStateOf(initialSite?.category ?: "Manga") }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    containerColor = Surface800,
+    title = {
+      Text(
+        text = if (initialSite == null) {
+          stringResource(R.string.web_dialog_add_title)
+        } else {
+          stringResource(R.string.web_dialog_edit_title)
+        },
+        color = Zinc100,
+      )
+    },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+          value = name,
+          onValueChange = { name = it },
+          label = { Text(stringResource(R.string.web_field_name)) },
+          placeholder = { Text("e.g. MangaDex") },
+          singleLine = true,
+          colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Indigo400,
+            unfocusedBorderColor = Zinc700,
+            focusedTextColor = Zinc100,
+            unfocusedTextColor = Zinc100,
+          ),
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = url,
+          onValueChange = { url = it },
+          label = { Text(stringResource(R.string.web_field_url)) },
+          placeholder = { Text("https://example.com") },
+          singleLine = true,
+          colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Indigo400,
+            unfocusedBorderColor = Zinc700,
+            focusedTextColor = Zinc100,
+            unfocusedTextColor = Zinc100,
+          ),
+          modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+          text = stringResource(R.string.web_field_category),
+          style = MaterialTheme.typography.labelLarge,
+          color = Zinc400,
+        )
+        Row(
+          modifier = Modifier.horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          editableCategories.forEach { cat ->
+            val selected = category == cat
+            Surface(
+              color = if (selected) Blue500 else Surface700,
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { category = cat },
+            ) {
+              Text(
+                text = cat,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) Zinc100 else Zinc400,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              )
+            }
+          }
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          if (url.isNotBlank()) onConfirm(name, url, category)
+        },
+        colors = ButtonDefaults.buttonColors(containerColor = Indigo600, contentColor = Zinc100),
+      ) {
+        Text(stringResource(R.string.action_save))
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text(stringResource(R.string.action_cancel), color = Zinc400)
+      }
+    },
+  )
+}
