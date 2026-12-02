@@ -28,8 +28,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +52,7 @@ import com.example.ui.history.SavedScreen
 import com.example.ui.local.LocalLibraryScreen
 import com.example.ui.reader.OfflineReaderScreen
 import com.example.ui.settings.SettingsScreen
+import com.example.ui.splash.KomaVaultSplashScreen
 import com.example.ui.theme.Indigo400
 import com.example.ui.theme.KomaVaultTheme
 import com.example.ui.theme.Surface800
@@ -111,6 +115,7 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val snackbarHostState = remember { SnackbarHostState() }
+  var showSplash by rememberSaveable { mutableStateOf(true) }
 
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
   val activeReader by viewModel.activeReader.collectAsStateWithLifecycle()
@@ -400,6 +405,12 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
           viewModel.dismissUpdateDialog()
         },
         onDismiss = { viewModel.dismissUpdateDialog() },
+      )
+    }
+
+    if (showSplash) {
+      KomaVaultSplashScreen(
+        onFinished = { showSplash = false },
       )
     }
   }

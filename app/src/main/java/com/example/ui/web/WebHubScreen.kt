@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
@@ -69,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.SavedSiteEntity
+import com.example.data.local.SiteCategories
 import com.example.data.local.WebHistoryEntity
 import com.example.data.service.AdShieldEngine
 import com.example.ui.components.CategoryBadge
@@ -90,8 +94,8 @@ import com.example.ui.theme.Zinc500
 import com.example.ui.theme.Zinc700
 import com.example.ui.theme.Zinc800
 
-private val webCategories = listOf("All", "Manga", "Manhwa", "Manhua", "Other")
-private val editableCategories = listOf("Manga", "Manhwa", "Manhua", "Other")
+private val webCategories = SiteCategories.FILTER_TABS
+private val editableCategories = SiteCategories.SELECTABLE
 
 @Composable
 fun WebHubScreen(
@@ -108,7 +112,7 @@ fun WebHubScreen(
   modifier: Modifier = Modifier,
 ) {
   var selectedSegment by rememberSaveable { mutableStateOf(0) } // 0 = Sources, 1 = Saved
-  var selectedCategory by rememberSaveable { mutableStateOf("All") }
+  var selectedCategory by rememberSaveable { mutableStateOf(SiteCategories.ALL) }
   var urlInput by rememberSaveable { mutableStateOf("") }
   var readersExpanded by rememberSaveable { mutableStateOf(true) }
   var quickActionsExpanded by rememberSaveable { mutableStateOf(true) }
@@ -116,8 +120,7 @@ fun WebHubScreen(
   var showAddSiteDialog by remember { mutableStateOf(false) }
 
   val filteredSites = remember(savedSites, selectedCategory) {
-    if (selectedCategory == "All") savedSites
-    else savedSites.filter { it.category.equals(selectedCategory, ignoreCase = true) }
+    savedSites.filter { SiteCategories.matchesFilter(it.category, selectedCategory) }
   }
 
   Box(
@@ -634,8 +637,9 @@ private fun InstalledReaderRow(
           )
         }
       }
+      val categoryLabel = remember(site.category) { SiteCategories.displayLabel(site.category) }
       Text(
-        text = "$domain · ${site.category} reader",
+        text = "$domain · $categoryLabel",
         style = MaterialTheme.typography.bodySmall,
         color = Zinc400,
         maxLines = 1,
@@ -737,6 +741,7 @@ private fun QuickActionRow(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddEditSiteDialog(
   initialSite: SavedSiteEntity?,
@@ -746,7 +751,13 @@ private fun AddEditSiteDialog(
 ) {
   var name by remember { mutableStateOf(initialSite?.name.orEmpty()) }
   var url by remember { mutableStateOf(prefillUrl) }
-  var category by remember { mutableStateOf(initialSite?.category ?: "Manga") }
+  var selectedCategories by remember {
+    mutableStateOf(
+      if (initialSite == null) setOf("Manga")
+      else SiteCategories.parse(initialSite.category).toSet()
+    )
+  }
+  val allSelected = SiteCategories.isAllSelected(selectedCategories)
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -796,35 +807,52 @@ private fun AddEditSiteDialog(
           style = MaterialTheme.typography.labelLarge,
           color = Zinc400,
         )
-        Row(
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
+        FlowRow(
+          modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+          CategorySelectChip(
+            label = SiteCategories.ALL,
+            selected = allSelected,
+            onClick = {
+              selectedCategories = if (allSelected) emptySet() else editableCategories.toSet()
+            },
+            modifier = Modifier.testTag("dialog_category_chip_All"),
+          )
           editableCategories.forEach { cat ->
-            val selected = category == cat
-            Surface(
-              color = if (selected) Blue500 else Surface700,
-              shape = RoundedCornerShape(10.dp),
-              modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .clickable { category = cat },
-            ) {
-              Text(
-                text = cat,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) Zinc100 else Zinc400,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-              )
-            }
+            val selected = cat in selectedCategories
+            CategorySelectChip(
+              label = cat,
+              selected = selected,
+              onClick = {
+                selectedCategories = if (selected) {
+                  selectedCategories - cat
+                } else {
+                  selectedCategories + cat
+                }
+              },
+              modifier = Modifier.testTag("dialog_category_chip_$cat"),
+            )
           }
+        }
+        if (selectedCategories.isEmpty()) {
+          Text(
+            text = "Select at least one category",
+            style = MaterialTheme.typography.labelSmall,
+            color = Amber400,
+          )
         }
       }
     },
     confirmButton = {
       Button(
         onClick = {
-          if (url.isNotBlank()) onConfirm(name, url, category)
+          if (url.isNotBlank() && selectedCategories.isNotEmpty()) {
+            onConfirm(name, url, SiteCategories.serialize(selectedCategories))
+          }
         },
+        enabled = url.isNotBlank() && selectedCategories.isNotEmpty(),
         colors = ButtonDefaults.buttonColors(containerColor = Indigo600, contentColor = Zinc100),
       ) {
         Text(stringResource(R.string.action_save))
@@ -836,4 +864,41 @@ private fun AddEditSiteDialog(
       }
     },
   )
+}
+
+@Composable
+private fun CategorySelectChip(
+  label: String,
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    color = if (selected) Blue500 else Surface700,
+    shape = RoundedCornerShape(10.dp),
+    border = BorderStroke(1.dp, if (selected) Blue500 else Zinc700),
+    modifier = modifier
+      .clip(RoundedCornerShape(10.dp))
+      .clickable(onClick = onClick),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+      if (selected) {
+        Icon(
+          imageVector = Icons.Filled.Check,
+          contentDescription = null,
+          tint = Zinc100,
+          modifier = Modifier.size(14.dp),
+        )
+      }
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        color = if (selected) Zinc100 else Zinc400,
+      )
+    }
+  }
 }

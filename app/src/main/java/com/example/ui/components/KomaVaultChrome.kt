@@ -64,6 +64,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.local.SiteCategories
 import com.example.data.service.AppUpdateInfo
 import com.example.ui.KomaTab
 import com.example.ui.theme.Amber400
@@ -270,25 +271,55 @@ fun KomaVaultNavigationRail(
 
 @Composable
 fun CategoryBadge(category: String, modifier: Modifier = Modifier) {
-  val accent = when (category.lowercase(Locale.US)) {
+  val categories = SiteCategories.parse(category)
+  val isAll = SiteCategories.isAllSelected(categories)
+  val primaryLabel = if (isAll) SiteCategories.ALL else categories.first()
+  val extraCount = if (isAll) 0 else (categories.size - 1).coerceAtLeast(0)
+
+  val accent = when (primaryLabel.lowercase(Locale.US)) {
+    "all" -> Indigo400
+    "anime" -> Indigo400
     "manga" -> Emerald500
     "manhwa" -> Amber400
     "manhua" -> Pink500
     else -> Sky400
   }
-  Surface(
+
+  Row(
     modifier = modifier,
-    color = accent.copy(alpha = 0.16f),
-    shape = RoundedCornerShape(8.dp),
-    border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    Text(
-      text = category,
-      style = MaterialTheme.typography.labelSmall,
-      color = accent,
-      fontWeight = FontWeight.SemiBold,
-      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+    Surface(
+      color = accent.copy(alpha = 0.16f),
+      shape = RoundedCornerShape(8.dp),
+      border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+    ) {
+      Text(
+        text = primaryLabel,
+        style = MaterialTheme.typography.labelSmall,
+        color = accent,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+      )
+    }
+    if (extraCount > 0) {
+      Surface(
+        color = Surface700,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, Zinc800),
+      ) {
+        Text(
+          text = "+$extraCount",
+          style = MaterialTheme.typography.labelSmall,
+          color = Zinc300,
+          fontWeight = FontWeight.SemiBold,
+          maxLines = 1,
+          modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+        )
+      }
+    }
   }
 }
 

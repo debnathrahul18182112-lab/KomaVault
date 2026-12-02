@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.local.SavedSiteEntity
+import com.example.data.local.SiteCategories
 import com.example.data.reader.NaturalOrderComparator
 import com.example.data.service.AdShieldEngine
 import com.example.data.service.AnimeMangaSiteFilter
@@ -131,5 +132,21 @@ class KomaVaultCoreTest {
     assertEquals(1, parsed.savedSites.size)
     assertEquals("Comix", parsed.savedSites.first().name)
     assertFalse(parsed.savedSites.first().url.isBlank())
+  }
+
+  @Test
+  fun `site categories support comma-separated multi-select and preserve legacy single categories`() {
+    assertEquals(listOf("Manga"), SiteCategories.parse("Manga"))
+    assertEquals(listOf("Anime", "Manga", "Manhwa"), SiteCategories.parse("manhwa, Anime, manga"))
+    assertEquals("Anime,Manga,Manhua", SiteCategories.serialize(setOf("Manhua", "Anime", "Manga")))
+    assertEquals(SiteCategories.SELECTABLE, SiteCategories.parse("All"))
+    assertTrue(SiteCategories.isAllSelected(SiteCategories.SELECTABLE))
+    assertEquals("All", SiteCategories.displayLabel("Anime,Manga,Manhwa,Manhua,Other"))
+    assertEquals("Anime, Manga", SiteCategories.displayLabel("Anime,Manga"))
+
+    assertTrue(SiteCategories.matchesFilter("Anime,Manga", "All"))
+    assertTrue(SiteCategories.matchesFilter("Anime,Manga", "Anime"))
+    assertTrue(SiteCategories.matchesFilter("Anime,Manga", "Manga"))
+    assertFalse(SiteCategories.matchesFilter("Anime,Manga", "Manhwa"))
   }
 }

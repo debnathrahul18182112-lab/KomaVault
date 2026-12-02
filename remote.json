@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.3",
-  "latestVersionCode": 4,
-  "releaseNotes": "v1.0.3: Brave Search (safesearch=off), zero-flash document-start Ad Shield (WebViewCompat) with expanded EasyList/Brave ad & popunder blocklist, and Anime/Manga/Manhwa/Manhua-only site filter (18+ allowed) with Allow This Site override.",
+  "latestVersion": "1.0.5",
+  "latestVersionCode": 6,
+  "releaseNotes": "v1.0.5: Zero-flash #09090B obsidian splash animation with 3D crimson-indigo aura & shimmer sweep, custom adaptive launcher icon (@drawable/komavault_logo), and multi-select FlowRow source categories (All + Anime/Manga/Manhwa/Manhua/Other).",
   "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest"
 }
