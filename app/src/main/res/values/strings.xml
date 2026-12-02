@@ -43,6 +43,10 @@
     <string name="reader_dimmer">Eye-Care Dimmer</string>
     <string name="reader_bookmark_saved">Chapter bookmarked</string>
     <string name="reader_bookmark_removed">Bookmark removed</string>
+    <string name="reader_blocked_title">Anime &amp; Manga Only</string>
+    <string name="reader_blocked_desc">KomaVault focuses exclusively on Anime, Manga, Manhwa, Manhua, Webtoon, and Doujinshi sites. General websites are blocked to keep your reading distraction-free.</string>
+    <string name="reader_back_to_sources">Back to Sources</string>
+    <string name="reader_allow_anime_site">Allow as Anime/Manga Site</string>
 
     <!-- Local Library -->
     <string name="local_import_folder">Import Folder</string>
