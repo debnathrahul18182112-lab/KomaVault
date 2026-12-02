@@ -212,7 +212,7 @@ jobs:
         run: |
           ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Verify & Rename Signed Release APK
+      - name: Verify & Prepare Versioned + Direct-Link Release APKs
         id: package
         run: |
           set -euo pipefail
@@ -223,34 +223,38 @@ jobs:
           fi
 
           mkdir -p dist
-          FINAL_APK="dist/${{ steps.meta.outputs.apk_filename }}"
-          cp "$RAW_APK" "$FINAL_APK"
+          VERSIONED_APK="dist/${{ steps.meta.outputs.apk_filename }}"
+          LATEST_APK="dist/KomaVault-latest.apk"
+          cp "$RAW_APK" "$VERSIONED_APK"
+          cp "$RAW_APK" "$LATEST_APK"
 
           APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
           if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify "$FINAL_APK"
+            "$APKSIGNER" verify "$VERSIONED_APK"
+            "$APKSIGNER" verify "$LATEST_APK"
           fi
 
-          APK_SHA256="$(sha256sum "$FINAL_APK" | awk '{print $1}')"
-          APK_SIZE_MB="$(awk "BEGIN {printf \"%.2f\", $(stat -c%s "$FINAL_APK")/1048576}")"
-          echo "apk_path=${FINAL_APK}" >> "$GITHUB_OUTPUT"
+          APK_SHA256="$(sha256sum "$VERSIONED_APK" | awk '{print $1}')"
+          APK_SIZE_MB="$(awk "BEGIN {printf \"%.2f\", $(stat -c%s "$VERSIONED_APK")/1048576}")"
+          echo "apk_path=${VERSIONED_APK}" >> "$GITHUB_OUTPUT"
+          echo "latest_apk_path=${LATEST_APK}" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
           echo "apk_size_mb=${APK_SIZE_MB}" >> "$GITHUB_OUTPUT"
+          echo "Prepared ${VERSIONED_APK} and ${LATEST_APK} (${APK_SIZE_MB} MB)"
 
-      - name: Upload Signed APK Artifact
+      - name: Upload Both Signed APKs as Workflow Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: KomaVault-v${{ steps.meta.outputs.version_name }}
-          path: ${{ steps.package.outputs.apk_path }}
+          path: |
+            ${{ steps.package.outputs.apk_path }}
+            ${{ steps.package.outputs.latest_apk_path }}
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish Signed APK to GitHub Releases
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      - name: Generate Release Notes
+        if: github.event_name != 'schedule' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.meta.outputs.tag_name }}
-          APK_PATH: ${{ steps.package.outputs.apk_path }}
           INPUT_NOTES: ${{ github.event.inputs.release_notes }}
         run: |
           set -euo pipefail
@@ -266,21 +270,26 @@ jobs:
             printf '### KomaVault v%s (Build %s)\n\n' "${{ steps.meta.outputs.version_name }}" "${{ steps.meta.outputs.version_code }}"
             printf '%s\n\n' "$NOTES"
             printf -- '---\n'
+            printf '**Direct APK Download (Permanent Link):** https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest/download/KomaVault-latest.apk\n\n'
             printf '**In-Place Upgrade:** Installs directly over your current KomaVault app — **no uninstall needed** and all local library & history data is preserved.\n\n'
+            printf -- '- **Versioned APK:** `%s`\n' "${{ steps.meta.outputs.apk_filename }}"
+            printf -- '- **Latest Direct APK:** `KomaVault-latest.apk`\n'
             printf -- '- **APK Size:** %s MB (R8 minified & shrunk)\n' "${{ steps.package.outputs.apk_size_mb }}"
             printf -- '- **SHA-256:** `%s`\n' "${{ steps.package.outputs.apk_sha256 }}"
             printf -- '- **Signing Key:** `%s`\n' "${SIGNING_SOURCE}"
           } > release_notes.md
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_PATH" --clobber
-            gh release edit "$TAG" --title "KomaVault v${{ steps.meta.outputs.version_name }}" --notes-file release_notes.md --latest
-          else
-            gh release create "$TAG" "$APK_PATH" \
-              --title "KomaVault v${{ steps.meta.outputs.version_name }}" \
-              --notes-file release_notes.md \
-              --latest
-          fi
+      - name: Publish Both Signed APKs to GitHub Releases
+        if: github.event_name != 'schedule' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.version_name }}
+          name: KomaVault v${{ steps.meta.outputs.version_name }}
+          body_path: release_notes.md
+          make_latest: true
+          files: |
+            ${{ steps.package.outputs.apk_path }}
+            ${{ steps.package.outputs.latest_apk_path }}
 
       - name: Clean up temporary keystore
         if: always()
