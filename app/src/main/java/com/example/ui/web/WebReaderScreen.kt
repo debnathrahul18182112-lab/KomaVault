@@ -1,6 +1,9 @@
 package com.example.ui.web
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -12,8 +15,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +49,8 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -70,6 +75,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -77,6 +84,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -136,10 +146,15 @@ fun WebReaderScreen(
   var isLoading by remember { mutableStateOf(blockedNonAnimeUrl == null) }
   var canGoBack by remember { mutableStateOf(false) }
   var canGoForward by remember { mutableStateOf(false) }
+  val context = LocalContext.current
+  val hostView = LocalView.current
+
   var desktopMode by remember { mutableStateOf(false) }
   var blockedCount by remember { mutableIntStateOf(0) }
-  var toolbarVisible by remember { mutableStateOf(true) }
+  var isFullScreen by remember { mutableStateOf(false) }
   var localDimmer by remember(dimmerAlpha) { mutableFloatStateOf(dimmerAlpha) }
+
+  val effectiveFullScreen = isFullScreen && blockedNonAnimeUrl == null
 
   val customBlockedSet = remember(domainRules) {
     domainRules.filter { !it.isWhitelisted }.map { it.domain }.toHashSet()
@@ -179,13 +194,33 @@ fun WebReaderScreen(
       }
     } else if (wv != null && wv.canGoBack()) {
       wv.goBack()
+    } else if (isFullScreen) {
+      isFullScreen = false
     } else {
       onClose()
     }
   }
 
+  LaunchedEffect(effectiveFullScreen) {
+    val window = context.findActivity()?.window ?: return@LaunchedEffect
+    val controller = WindowCompat.getInsetsController(window, hostView)
+    if (effectiveFullScreen) {
+      controller.systemBarsBehavior =
+        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+      controller.hide(WindowInsetsCompat.Type.systemBars())
+    } else {
+      controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+  }
+
   DisposableEffect(Unit) {
     onDispose {
+      context.findActivity()?.window?.let { window ->
+        runCatching {
+          WindowCompat.getInsetsController(window, hostView)
+            .show(WindowInsetsCompat.Type.systemBars())
+        }
+      }
       docStartScriptHandler?.let { handler -> runCatching { handler.remove() } }
       docStartScriptHandler = null
       runCatching { CookieManager.getInstance().flush() }
@@ -240,64 +275,179 @@ fun WebReaderScreen(
       .fillMaxSize()
       .background(Surface950),
   ) {
-    AndroidView(
-      modifier = Modifier
-        .fillMaxSize()
-        .statusBarsPadding()
-        .navigationBarsPadding(),
-      factory = { context ->
-        WebView(context).apply {
-          layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-          )
-          setBackgroundColor(android.graphics.Color.parseColor("#09090B"))
+    Column(modifier = Modifier.fillMaxSize()) {
+      // Steady Top URL & Shield Toolbar (hidden only in Full-Screen Mode)
+      if (!effectiveFullScreen) {
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          color = Surface900,
+          border = BorderStroke(0.5.dp, Zinc800),
+        ) {
+          Column(modifier = Modifier.statusBarsPadding()) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              IconButton(
+                onClick = onClose,
+                modifier = Modifier.testTag("web_reader_close_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Close,
+                  contentDescription = stringResource(R.string.cd_close),
+                  tint = Zinc100,
+                )
+              }
 
-          settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
-            allowFileAccess = false
-            allowContentAccess = false
-            builtInZoomControls = true
-            displayZoomControls = false
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            userAgentString = AdShieldEngine.MOBILE_CHROME_USER_AGENT
-          }
+              // Editable URL bar (supports direct URLs & Brave Search safesearch=off)
+              Surface(
+                modifier = Modifier.weight(1f),
+                color = Surface700,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Zinc800),
+              ) {
+                BasicTextField(
+                  value = urlBarText,
+                  onValueChange = { urlBarText = it },
+                  singleLine = true,
+                  textStyle = MaterialTheme.typography.labelMedium.copy(color = Zinc100),
+                  cursorBrush = SolidColor(Indigo400),
+                  keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                  keyboardActions = KeyboardActions(
+                    onGo = {
+                      val target = AdShieldEngine.resolveUserInputToUrl(urlBarText)
+                      currentUrl = target
+                      urlBarText = target
+                      if (AnimeMangaSiteFilter.isAllowedUrl(target, allowedUserDomains)) {
+                        blockedNonAnimeUrl = null
+                        isLoading = true
+                        webViewRef?.loadUrl(target)
+                      } else {
+                        blockedNonAnimeUrl = target
+                        isLoading = false
+                      }
+                    }
+                  ),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("web_reader_url_bar"),
+                )
+              }
 
-          val webViewInstance = this
-          CookieManager.getInstance().apply {
-            setAcceptCookie(true)
-            setAcceptThirdPartyCookies(webViewInstance, true)
-          }
+              // 1-tap Shield Toggle Chip (pauses/whitelists current domain e.g. for Cloudflare)
+              Surface(
+                color = if (isShieldEffective) Emerald500.copy(alpha = 0.18f) else Surface700,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(
+                  1.dp,
+                  if (isShieldEffective) Emerald500.copy(alpha = 0.45f) else Zinc800,
+                ),
+                modifier = Modifier
+                  .clip(RoundedCornerShape(10.dp))
+                  .clickable {
+                    if (currentDomain.isNotBlank()) {
+                      onToggleDomainWhitelist(currentDomain, isCurrentDomainWhitelisted)
+                      if (blockedNonAnimeUrl == null) {
+                        webViewRef?.reload()
+                      }
+                    }
+                  }
+                  .testTag("web_reader_shield_chip"),
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.Shield,
+                    contentDescription = "Toggle Ad Shield",
+                    tint = if (isShieldEffective) Emerald400 else Zinc500,
+                    modifier = Modifier.size(15.dp),
+                  )
+                  Text(
+                    text = if (isShieldEffective) {
+                      stringResource(R.string.reader_shield_label, blockedCount)
+                    } else {
+                      stringResource(R.string.reader_shield_paused)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isShieldEffective) Emerald400 else Zinc400,
+                  )
+                }
+              }
+            }
 
-          // Layer 1: Zero-flash document-start JavaScript registered BEFORE first loadUrl
-          if (isShieldEffective &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-          ) {
-            val handler = runCatching {
-              WebViewCompat.addDocumentStartJavaScript(
-                webViewInstance,
-                AdShieldEngine.documentStartAdShieldScript,
-                setOf("*"),
+            if (isLoading && loadProgress in 1..99 && blockedNonAnimeUrl == null) {
+              LinearProgressIndicator(
+                progress = { loadProgress / 100f },
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(2.dp),
+                color = Indigo400,
+                trackColor = Surface700,
               )
-            }.getOrNull()
-            docStartScriptHandler = handler
-            docStartShieldActive = handler != null
-          }
-
-          setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-            val delta = scrollY - oldScrollY
-            if (delta > 28 && toolbarVisible && scrollY > 120) {
-              toolbarVisible = false
-            } else if (delta < -20 && !toolbarVisible) {
-              toolbarVisible = true
             }
           }
+        }
+      }
+
+      // Main WebView Viewport — completely steady in normal mode, 100% full-screen when toggled ON
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth(),
+      ) {
+        AndroidView(
+          modifier = Modifier.fillMaxSize(),
+          factory = { ctx ->
+            WebView(ctx).apply {
+              layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+              )
+              setBackgroundColor(android.graphics.Color.parseColor("#09090B"))
+
+              settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                javaScriptCanOpenWindowsAutomatically = false
+                setSupportMultipleWindows(false)
+                allowFileAccess = false
+                allowContentAccess = false
+                builtInZoomControls = true
+                displayZoomControls = false
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                userAgentString = AdShieldEngine.MOBILE_CHROME_USER_AGENT
+              }
+
+              val webViewInstance = this
+              CookieManager.getInstance().apply {
+                setAcceptCookie(true)
+                setAcceptThirdPartyCookies(webViewInstance, true)
+              }
+
+              // Layer 1: Zero-flash document-start JavaScript registered BEFORE first loadUrl
+              if (isShieldEffective &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+              ) {
+                val handler = runCatching {
+                  WebViewCompat.addDocumentStartJavaScript(
+                    webViewInstance,
+                    AdShieldEngine.documentStartAdShieldScript,
+                    setOf("*"),
+                  )
+                }.getOrNull()
+                docStartScriptHandler = handler
+                docStartShieldActive = handler != null
+              }
 
           webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -423,258 +573,181 @@ fun WebReaderScreen(
       },
     )
 
-    // Eye-Care Reader Dimmer overlay (non-blocking touch pass-through)
-    if (localDimmer > 0.01f && blockedNonAnimeUrl == null) {
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(Color.Black.copy(alpha = localDimmer)),
-      )
-    }
+        // Eye-Care Reader Dimmer overlay (non-blocking touch pass-through)
+        if (localDimmer > 0.01f && blockedNonAnimeUrl == null) {
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .background(Color.Black.copy(alpha = localDimmer)),
+          )
+        }
 
-    // Clean #09090B "Anime & Manga Only" Screen when a non-anime/manga website is blocked
-    blockedNonAnimeUrl?.let { blockedUrl ->
-      val blockedDomain = remember(blockedUrl) {
-        AdShieldEngine.extractDomain(blockedUrl).ifBlank { blockedUrl }
-      }
-      AnimeMangaOnlyBlockedOverlay(
-        blockedDomain = blockedDomain,
-        onBackToSources = onClose,
-        onAllowThisSite = {
-          val domain = AdShieldEngine.extractDomain(blockedUrl)
-          val originUrl = AnimeMangaSiteFilter.extractOriginUrl(blockedUrl)
-          val siteName = AnimeMangaSiteFilter.suggestedSiteName(blockedUrl)
-          if (domain.isNotBlank()) {
-            sessionAllowedImmediate.add(domain)
-            sessionAllowedDomains = sessionAllowedDomains + domain
+        // Clean #09090B "Anime & Manga Only" Screen when a non-anime/manga website is blocked
+        blockedNonAnimeUrl?.let { blockedUrl ->
+          val blockedDomain = remember(blockedUrl) {
+            AdShieldEngine.extractDomain(blockedUrl).ifBlank { blockedUrl }
           }
-          onAllowSite(siteName, originUrl)
-          blockedNonAnimeUrl = null
-          isLoading = true
-          currentUrl = blockedUrl
-          urlBarText = blockedUrl
-          webViewRef?.loadUrl(blockedUrl)
-        },
-      )
-    }
+          AnimeMangaOnlyBlockedOverlay(
+            blockedDomain = blockedDomain,
+            onBackToSources = onClose,
+            onAllowThisSite = {
+              val domain = AdShieldEngine.extractDomain(blockedUrl)
+              val originUrl = AnimeMangaSiteFilter.extractOriginUrl(blockedUrl)
+              val siteName = AnimeMangaSiteFilter.suggestedSiteName(blockedUrl)
+              if (domain.isNotBlank()) {
+                sessionAllowedImmediate.add(domain)
+                sessionAllowedDomains = sessionAllowedDomains + domain
+              }
+              onAllowSite(siteName, originUrl)
+              blockedNonAnimeUrl = null
+              isLoading = true
+              currentUrl = blockedUrl
+              urlBarText = blockedUrl
+              webViewRef?.loadUrl(blockedUrl)
+            },
+          )
+        }
+      }
 
-    // Auto-hiding Top Immersive URL & Shield Toolbar
-    AnimatedVisibility(
-      visible = toolbarVisible || blockedNonAnimeUrl != null,
-      enter = slideInVertically { -it },
-      exit = slideOutVertically { -it },
-      modifier = Modifier.align(Alignment.TopCenter),
-    ) {
-      Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = Surface900.copy(alpha = 0.96f),
-        border = BorderStroke(0.5.dp, Zinc800),
-      ) {
-        Column(modifier = Modifier.statusBarsPadding()) {
+      // Steady Bottom Reader Controls Bar (hidden in Full-Screen Mode or while blocked screen is active)
+      if (!effectiveFullScreen && blockedNonAnimeUrl == null) {
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          color = Surface900,
+          border = BorderStroke(0.5.dp, Zinc800),
+        ) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(horizontal = 8.dp, vertical = 6.dp),
+              .navigationBarsPadding()
+              .padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             IconButton(
-              onClick = onClose,
-              modifier = Modifier.testTag("web_reader_close_button"),
+              onClick = { webViewRef?.goBack() },
+              enabled = canGoBack,
             ) {
               Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = stringResource(R.string.cd_close),
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.cd_back),
+                tint = if (canGoBack) Zinc100 else Zinc500,
+              )
+            }
+            IconButton(
+              onClick = { webViewRef?.goForward() },
+              enabled = canGoForward,
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = "Forward",
+                tint = if (canGoForward) Zinc100 else Zinc500,
+              )
+            }
+            IconButton(
+              onClick = { onToggleBookmark(currentUrl, pageTitle) },
+              modifier = Modifier.testTag("web_reader_bookmark_button"),
+            ) {
+              Icon(
+                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                contentDescription = "Bookmark Chapter",
+                tint = if (isBookmarked) Amber400 else Zinc100,
+              )
+            }
+            IconButton(
+              onClick = {
+                val next = when {
+                  localDimmer < 0.1f -> 0.25f
+                  localDimmer < 0.35f -> 0.45f
+                  else -> 0f
+                }
+                localDimmer = next
+                onSetDimmerAlpha(next)
+              },
+              modifier = Modifier.testTag("web_reader_dimmer_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.BrightnessLow,
+                contentDescription = stringResource(R.string.reader_dimmer),
+                tint = if (localDimmer > 0.05f) Amber400 else Zinc100,
+              )
+            }
+            IconButton(
+              onClick = { desktopMode = !desktopMode },
+              modifier = Modifier.testTag("web_reader_desktop_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Computer,
+                contentDescription = stringResource(R.string.reader_desktop_mode),
+                tint = if (desktopMode) Sky400 else Zinc100,
+              )
+            }
+            IconButton(
+              onClick = { isFullScreen = true },
+              modifier = Modifier.testTag("web_reader_fullscreen_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Fullscreen,
+                contentDescription = "Full-Screen Mode",
                 tint = Zinc100,
               )
             }
-
-            // Editable URL bar (supports direct URLs & Brave Search safesearch=off)
-            Surface(
-              modifier = Modifier.weight(1f),
-              color = Surface700,
-              shape = RoundedCornerShape(12.dp),
-              border = BorderStroke(1.dp, Zinc800),
+            IconButton(
+              onClick = { webViewRef?.reload() },
+              modifier = Modifier.testTag("web_reader_reload_button"),
             ) {
-              BasicTextField(
-                value = urlBarText,
-                onValueChange = { urlBarText = it },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.labelMedium.copy(color = Zinc100),
-                cursorBrush = SolidColor(Indigo400),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(
-                  onGo = {
-                    val target = AdShieldEngine.resolveUserInputToUrl(urlBarText)
-                    currentUrl = target
-                    urlBarText = target
-                    if (AnimeMangaSiteFilter.isAllowedUrl(target, allowedUserDomains)) {
-                      blockedNonAnimeUrl = null
-                      isLoading = true
-                      webViewRef?.loadUrl(target)
-                    } else {
-                      blockedNonAnimeUrl = target
-                      isLoading = false
-                    }
-                  }
-                ),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 12.dp, vertical = 10.dp)
-                  .testTag("web_reader_url_bar"),
+              Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = "Reload",
+                tint = Zinc100,
               )
             }
-
-            // 1-tap Shield Toggle Chip (pauses/whitelists current domain e.g. for Cloudflare)
-            Surface(
-              color = if (isShieldEffective) Emerald500.copy(alpha = 0.18f) else Surface700,
-              shape = RoundedCornerShape(10.dp),
-              border = BorderStroke(
-                1.dp,
-                if (isShieldEffective) Emerald500.copy(alpha = 0.45f) else Zinc800,
-              ),
-              modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .clickable {
-                  if (currentDomain.isNotBlank()) {
-                    onToggleDomainWhitelist(currentDomain, isCurrentDomainWhitelisted)
-                    if (blockedNonAnimeUrl == null) {
-                      webViewRef?.reload()
-                    }
-                  }
-                }
-                .testTag("web_reader_shield_chip"),
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Filled.Shield,
-                  contentDescription = "Toggle Ad Shield",
-                  tint = if (isShieldEffective) Emerald400 else Zinc500,
-                  modifier = Modifier.size(15.dp),
-                )
-                Text(
-                  text = if (isShieldEffective) {
-                    stringResource(R.string.reader_shield_label, blockedCount)
-                  } else {
-                    stringResource(R.string.reader_shield_paused)
-                  },
-                  style = MaterialTheme.typography.labelSmall,
-                  color = if (isShieldEffective) Emerald400 else Zinc400,
-                )
-              }
-            }
-          }
-
-          if (isLoading && loadProgress in 1..99 && blockedNonAnimeUrl == null) {
-            LinearProgressIndicator(
-              progress = { loadProgress / 100f },
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp),
-              color = Indigo400,
-              trackColor = Surface700,
-            )
           }
         }
       }
     }
 
-    // Auto-hiding Bottom Reader Controls Bar (hidden while Anime & Manga Only screen is active)
+    // Subtle floating 38dp Exit Full-Screen circle in bottom-right corner when Full-Screen Mode is ON
     AnimatedVisibility(
-      visible = toolbarVisible && blockedNonAnimeUrl == null,
-      enter = slideInVertically { it },
-      exit = slideOutVertically { it },
-      modifier = Modifier.align(Alignment.BottomCenter),
+      visible = effectiveFullScreen,
+      enter = fadeIn(),
+      exit = fadeOut(),
+      modifier = Modifier
+        .align(Alignment.BottomEnd)
+        .padding(end = 16.dp, bottom = 20.dp),
     ) {
-      Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = Surface900.copy(alpha = 0.96f),
-        border = BorderStroke(0.5.dp, Zinc800),
+      Box(
+        modifier = Modifier
+          .size(48.dp)
+          .clip(CircleShape)
+          .clickable { isFullScreen = false }
+          .testTag("web_reader_exit_fullscreen_button"),
+        contentAlignment = Alignment.Center,
       ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-          horizontalArrangement = Arrangement.SpaceEvenly,
-          verticalAlignment = Alignment.CenterVertically,
+        Surface(
+          modifier = Modifier.size(38.dp),
+          shape = CircleShape,
+          color = Color(0xFF18181E).copy(alpha = 0.65f),
+          border = BorderStroke(1.dp, Zinc700.copy(alpha = 0.55f)),
         ) {
-          IconButton(
-            onClick = { webViewRef?.goBack() },
-            enabled = canGoBack,
-          ) {
+          Box(contentAlignment = Alignment.Center) {
             Icon(
-              imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-              contentDescription = stringResource(R.string.cd_back),
-              tint = if (canGoBack) Zinc100 else Zinc500,
-            )
-          }
-          IconButton(
-            onClick = { webViewRef?.goForward() },
-            enabled = canGoForward,
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-              contentDescription = "Forward",
-              tint = if (canGoForward) Zinc100 else Zinc500,
-            )
-          }
-          IconButton(
-            onClick = { onToggleBookmark(currentUrl, pageTitle) },
-            modifier = Modifier.testTag("web_reader_bookmark_button"),
-          ) {
-            Icon(
-              imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-              contentDescription = "Bookmark Chapter",
-              tint = if (isBookmarked) Amber400 else Zinc100,
-            )
-          }
-          IconButton(
-            onClick = {
-              val next = when {
-                localDimmer < 0.1f -> 0.25f
-                localDimmer < 0.35f -> 0.45f
-                else -> 0f
-              }
-              localDimmer = next
-              onSetDimmerAlpha(next)
-            },
-            modifier = Modifier.testTag("web_reader_dimmer_button"),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.BrightnessLow,
-              contentDescription = stringResource(R.string.reader_dimmer),
-              tint = if (localDimmer > 0.05f) Amber400 else Zinc100,
-            )
-          }
-          IconButton(
-            onClick = { desktopMode = !desktopMode },
-            modifier = Modifier.testTag("web_reader_desktop_button"),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.Computer,
-              contentDescription = stringResource(R.string.reader_desktop_mode),
-              tint = if (desktopMode) Sky400 else Zinc100,
-            )
-          }
-          IconButton(
-            onClick = { webViewRef?.reload() },
-            modifier = Modifier.testTag("web_reader_reload_button"),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.Refresh,
-              contentDescription = "Reload",
-              tint = Zinc100,
+              imageVector = Icons.Rounded.FullscreenExit,
+              contentDescription = "Exit Full-Screen",
+              tint = Zinc100.copy(alpha = 0.92f),
+              modifier = Modifier.size(20.dp),
             )
           }
         }
       }
     }
   }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+  is Activity -> this
+  is ContextWrapper -> baseContext.findActivity()
+  else -> null
 }
 
 @Composable

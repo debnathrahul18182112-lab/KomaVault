@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.5",
-  "latestVersionCode": 6,
-  "releaseNotes": "v1.0.5: Zero-flash #09090B obsidian splash animation with 3D crimson-indigo aura & shimmer sweep, custom adaptive launcher icon (@drawable/komavault_logo), and multi-select FlowRow source categories (All + Anime/Manga/Manhwa/Manhua/Other).",
+  "latestVersion": "1.0.6",
+  "latestVersionCode": 7,
+  "releaseNotes": "v1.0.6: Steady Web Reader toolbars (no scroll-resize jumping) plus true Full-Screen Mode toggle hiding app toolbars and Android system bars with a subtle floating Exit Full-Screen button.",
   "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest"
 }
