@@ -75,8 +75,8 @@
     <!-- Settings -->
     <string name="settings_account_sync">Account &amp; Cloud Sync</string>
     <string name="settings_google_signin">Sign in with Google</string>
-    <string name="settings_google_signout">Sign Out</string>
-    <string name="settings_copy_sha1">Copy SHA-1</string>
+    <string name="settings_google_signout">Log out</string>
+    <string name="settings_sync_now">Sync Now</string>
     <string name="settings_gist_sync">Private GitHub Gist Sync</string>
     <string name="settings_local_backup">Offline JSON Backup</string>
     <string name="settings_export_json">Export JSON</string>

@@ -207,8 +207,6 @@ jobs:
           echo "Building KomaVault v${VERSION_NAME} (versionCode=${VERSION_CODE})"
 
       - name: Build Signed R8-Minified Release APK
-        env:
-          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           ./gradlew assembleRelease --no-daemon --stacktrace
 

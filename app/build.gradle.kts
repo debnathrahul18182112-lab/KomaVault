@@ -16,13 +16,14 @@ android {
     applicationId = "com.rahuldebnath.komavault"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = 2
+    versionName = "1.0.1"
 
-    val googleWebClientId = (System.getenv("GOOGLE_WEB_CLIENT_ID")
-      ?: (project.findProperty("GOOGLE_WEB_CLIENT_ID") as? String)
-      ?: "").replace(Regex("[^A-Za-z0-9._-]"), "")
-    buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+    buildConfigField(
+      "String",
+      "GOOGLE_WEB_CLIENT_ID",
+      "\"45673965968-p1vor1hhjlvt3u1tvp1vjerod9an1l80.apps.googleusercontent.com\"",
+    )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

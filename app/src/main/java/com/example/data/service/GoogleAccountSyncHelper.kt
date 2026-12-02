@@ -10,6 +10,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import com.example.BuildConfig
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
@@ -27,28 +28,17 @@ data class SigningFingerprints(
 )
 
 /**
- * 1-Tap Native Android Google Account Picker via Jetpack Credential Manager
- * plus live PackageManager SHA-1/SHA-256 certificate inspection.
+ * 1-Tap Native Android Google Account Picker via Jetpack Credential Manager.
  */
 object GoogleAccountSyncHelper {
 
   suspend fun signInWithGoogle(
     activityContext: Context,
-    webClientId: String,
   ): Result<SignedInGoogleAccount> {
-    val cleanClientId = webClientId.trim()
-    if (cleanClientId.isEmpty()) {
-      return Result.failure(
-        IllegalStateException(
-          "Add your Google Web Client ID below (using the Signing SHA-1 shown here) to activate 1-Tap Google Sign-In."
-        )
-      )
-    }
-
     return try {
       val credentialManager = CredentialManager.create(activityContext)
       val googleIdOption = GetGoogleIdOption.Builder()
-        .setServerClientId(cleanClientId)
+        .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
         .setFilterByAuthorizedAccounts(false)
         .setAutoSelectEnabled(false)
         .build()
@@ -83,7 +73,7 @@ object GoogleAccountSyncHelper {
     } catch (_: NoCredentialException) {
       Result.failure(
         IllegalStateException(
-          "No eligible Google account found on this device. Verify your SHA-1 & Web Client ID in Google Cloud Console."
+          "No Google account found on this device. Please add a Google account in Android Settings."
         )
       )
     } catch (e: GetCredentialException) {
@@ -91,7 +81,7 @@ object GoogleAccountSyncHelper {
         IllegalStateException(
           e.errorMessage?.toString()
             ?: e.message
-            ?: "Google Sign-In failed. Check your Google Cloud OAuth Web Client ID and SHA-1."
+            ?: "Google Sign-In failed. Please try again."
         )
       )
     } catch (e: Throwable) {

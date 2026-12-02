@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.0",
-  "latestVersionCode": 1,
-  "releaseNotes": "Initial release of KomaVault: Ad-free in-app web reader, CBZ/CBR/PDF offline reader, and cloud history sync.",
-  "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest/download/KomaVault-latest.apk"
+  "latestVersion": "1.0.1",
+  "latestVersionCode": 2,
+  "releaseNotes": "v1.0.1: Instant 1-tap Google Sign-In baked in with zero manual setup, streamlined Account settings with Sync Now & Log out controls, and direct APK release support.",
+  "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest"
 }

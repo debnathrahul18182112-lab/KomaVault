@@ -1,8 +1,5 @@
 package com.example.ui.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,15 +20,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
@@ -52,25 +49,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.local.BlockedDomainEntity
 import com.example.data.prefs.AppPreferencesState
 import com.example.data.service.GithubUpdaterService
-import com.example.data.service.SigningFingerprints
 import com.example.ui.theme.Amber400
 import com.example.ui.theme.Blue500
 import com.example.ui.theme.Emerald400
@@ -81,7 +77,6 @@ import com.example.ui.theme.Red400
 import com.example.ui.theme.Sky400
 import com.example.ui.theme.Surface700
 import com.example.ui.theme.Surface800
-import com.example.ui.theme.Surface900
 import com.example.ui.theme.Zinc100
 import com.example.ui.theme.Zinc200
 import com.example.ui.theme.Zinc300
@@ -95,13 +90,12 @@ import java.util.Date
 @Composable
 fun SettingsScreen(
   prefs: AppPreferencesState,
-  fingerprints: SigningFingerprints,
   domainRules: List<BlockedDomainEntity>,
   isSyncing: Boolean,
   isCheckingUpdate: Boolean,
   onSignInGoogle: () -> Unit,
+  onSyncNow: () -> Unit,
   onSignOutGoogle: () -> Unit,
-  onSaveGoogleClientId: (String) -> Unit,
   onSaveGistConfig: (token: String, gistId: String) -> Unit,
   onPushGist: () -> Unit,
   onPullGist: () -> Unit,
@@ -113,17 +107,13 @@ fun SettingsScreen(
   onToggleKeepScreenOn: (Boolean) -> Unit,
   onToggleVolumeKeys: (Boolean) -> Unit,
   onCheckForUpdates: () -> Unit,
-  onShowMessage: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val context = LocalContext.current
-  var clientIdInput by rememberSaveable { mutableStateOf(prefs.googleWebClientId) }
   var gistTokenInput by rememberSaveable { mutableStateOf(prefs.gistToken) }
   var gistIdInput by rememberSaveable { mutableStateOf(prefs.gistId) }
   var newDomainInput by rememberSaveable { mutableStateOf("") }
 
-  LaunchedEffect(prefs.googleWebClientId, prefs.gistToken, prefs.gistId) {
-    clientIdInput = prefs.googleWebClientId
+  LaunchedEffect(prefs.gistToken, prefs.gistId) {
     gistTokenInput = prefs.gistToken
     gistIdInput = prefs.gistId
   }
@@ -164,23 +154,87 @@ fun SettingsScreen(
             ) {
               Box(
                 modifier = Modifier
-                  .size(42.dp)
+                  .size(44.dp)
                   .clip(CircleShape)
                   .background(Emerald500.copy(alpha = 0.2f)),
                 contentAlignment = Alignment.Center,
               ) {
-                Icon(Icons.Filled.AccountCircle, null, tint = Emerald400, modifier = Modifier.size(26.dp))
+                if (prefs.signedInPhotoUrl.isNotBlank()) {
+                  AsyncImage(
+                    model = prefs.signedInPhotoUrl,
+                    contentDescription = prefs.signedInDisplayName.ifBlank { "Google profile photo" },
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                  )
+                } else {
+                  Icon(Icons.Filled.AccountCircle, null, tint = Emerald400, modifier = Modifier.size(28.dp))
+                }
               }
               Column(modifier = Modifier.weight(1f)) {
-                Text(prefs.signedInDisplayName.ifBlank { "Google Account" }, style = MaterialTheme.typography.titleSmall, color = Zinc100)
-                Text(prefs.signedInEmail, style = MaterialTheme.typography.bodySmall, color = Emerald400)
+                Text(
+                  text = prefs.signedInDisplayName.ifBlank { "Google Account" },
+                  style = MaterialTheme.typography.titleSmall,
+                  color = Zinc100,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                  text = prefs.signedInEmail,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = Emerald400,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                if (prefs.lastSyncAt > 0L) {
+                  Text(
+                    text = "Last synced: ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(prefs.lastSyncAt))}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Zinc400,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Button(
+                onClick = onSyncNow,
+                enabled = !isSyncing,
+                colors = ButtonDefaults.buttonColors(containerColor = Indigo600, contentColor = Zinc100),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                  .weight(1f)
+                  .minimumInteractiveComponentSize()
+                  .testTag("settings_google_sync_now_button"),
+              ) {
+                if (isSyncing) {
+                  CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Zinc100)
+                  Spacer(modifier = Modifier.width(6.dp))
+                } else {
+                  Icon(Icons.Filled.Sync, null, modifier = Modifier.size(18.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(stringResource(R.string.settings_sync_now))
               }
               OutlinedButton(
                 onClick = onSignOutGoogle,
+                enabled = !isSyncing,
                 border = BorderStroke(1.dp, Zinc700),
-                modifier = Modifier.testTag("settings_google_signout_button"),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                  .weight(1f)
+                  .minimumInteractiveComponentSize()
+                  .testTag("settings_google_signout_button"),
               ) {
-                Text(stringResource(R.string.settings_google_signout), color = Zinc300)
+                Icon(Icons.AutoMirrored.Filled.Logout, null, tint = Zinc300, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_google_signout), color = Zinc200)
               }
             }
           } else {
@@ -202,108 +256,6 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(8.dp))
               }
               Text(stringResource(R.string.settings_google_signin))
-            }
-          }
-
-          Spacer(modifier = Modifier.height(12.dp))
-
-          // Signing SHA-1 Display + 1-Tap Copy SHA-1
-          Surface(
-            color = Surface900,
-            shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, Zinc800),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Column(
-              modifier = Modifier.padding(12.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                  Icon(Icons.Filled.Fingerprint, null, tint = Emerald400, modifier = Modifier.size(16.dp))
-                  Text("App Signing SHA-1", style = MaterialTheme.typography.labelLarge, color = Zinc200)
-                }
-                Surface(
-                  color = Surface700,
-                  shape = RoundedCornerShape(8.dp),
-                  modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                      copyToClipboard(context, "KomaVault SHA-1", fingerprints.sha1)
-                      onShowMessage("Signing SHA-1 copied to clipboard")
-                    }
-                    .testTag("settings_copy_sha1_button"),
-                ) {
-                  Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                  ) {
-                    Icon(Icons.Filled.ContentCopy, null, tint = Sky400, modifier = Modifier.size(14.dp))
-                    Text(stringResource(R.string.settings_copy_sha1), style = MaterialTheme.typography.labelSmall, color = Sky400)
-                  }
-                }
-              }
-              Text(
-                text = fingerprints.sha1,
-                style = MaterialTheme.typography.labelSmall,
-                color = Zinc400,
-              )
-            }
-          }
-
-          Spacer(modifier = Modifier.height(10.dp))
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            OutlinedTextField(
-              value = clientIdInput,
-              onValueChange = { clientIdInput = it },
-              label = { Text("Google Web Client ID") },
-              placeholder = { Text("xxxx.apps.googleusercontent.com", color = Zinc500) },
-              singleLine = true,
-              colors = fieldColors,
-              modifier = Modifier
-                .weight(1f)
-                .testTag("settings_google_client_id_input"),
-            )
-            Button(
-              onClick = { onSaveGoogleClientId(clientIdInput) },
-              colors = ButtonDefaults.buttonColors(containerColor = Blue500, contentColor = Zinc100),
-              shape = RoundedCornerShape(12.dp),
-              modifier = Modifier.minimumInteractiveComponentSize(),
-            ) {
-              Text(stringResource(R.string.action_save))
-            }
-          }
-
-          if (clientIdInput.isBlank()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-              color = Amber400.copy(alpha = 0.10f),
-              shape = MaterialTheme.shapes.small,
-              border = BorderStroke(1.dp, Amber400.copy(alpha = 0.30f)),
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Text(
-                text = "3-Step 1-Tap Google Setup:\n" +
-                  "1. Copy the Signing SHA-1 above.\n" +
-                  "2. In Google Cloud Console -> Credentials, register Android package com.rahuldebnath.komavault with that SHA-1.\n" +
-                  "3. Create a Web Application OAuth Client ID and paste it above (or use Private Gist Sync below right now).",
-                style = MaterialTheme.typography.bodySmall,
-                color = Zinc300,
-                modifier = Modifier.padding(12.dp),
-              )
             }
           }
         }
@@ -624,9 +576,4 @@ private fun SettingsSectionCard(
       }
     }
   }
-}
-
-private fun copyToClipboard(context: Context, label: String, text: String) {
-  val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-  clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
 }

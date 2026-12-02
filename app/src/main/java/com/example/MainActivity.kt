@@ -325,13 +325,12 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
 
                   KomaTab.SETTINGS -> SettingsScreen(
                     prefs = prefs,
-                    fingerprints = viewModel.signingFingerprints,
                     domainRules = blockedDomains,
                     isSyncing = isSyncing,
                     isCheckingUpdate = isCheckingUpdate,
                     onSignInGoogle = { viewModel.signInWithGoogle(context) },
+                    onSyncNow = { viewModel.syncNow() },
                     onSignOutGoogle = { viewModel.signOutGoogle() },
-                    onSaveGoogleClientId = { viewModel.saveGoogleWebClientId(it) },
                     onSaveGistConfig = { token, id -> viewModel.saveGistConfig(token, id) },
                     onPushGist = { viewModel.pushGistBackup() },
                     onPullGist = { viewModel.pullGistBackup() },
@@ -343,7 +342,6 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
                     onToggleKeepScreenOn = { viewModel.setKeepScreenOn(it) },
                     onToggleVolumeKeys = { viewModel.setVolumeKeyNavigation(it) },
                     onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
-                    onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                   )
                 }
 

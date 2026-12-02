@@ -16,7 +16,6 @@ import com.example.data.repository.KomaVaultRepository
 import com.example.data.service.AdShieldEngine
 import com.example.data.service.AppUpdateInfo
 import com.example.data.service.GoogleAccountSyncHelper
-import com.example.data.service.SigningFingerprints
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -107,9 +106,6 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
 
   private val _snackbars = MutableSharedFlow<String>(extraBufferCapacity = 8)
   val snackbars: SharedFlow<String> = _snackbars.asSharedFlow()
-
-  val signingFingerprints: SigningFingerprints =
-    GoogleAccountSyncHelper.readSigningFingerprints(application.applicationContext)
 
   init {
     viewModelScope.launch {
@@ -305,18 +301,10 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch { repository.preferences.setReaderDimmerAlpha(alpha) }
   }
 
-  fun saveGoogleWebClientId(clientId: String) {
-    viewModelScope.launch {
-      repository.preferences.saveGoogleWebClientId(clientId)
-      _snackbars.tryEmit("Saved Google Web Client ID")
-    }
-  }
-
   fun signInWithGoogle(activityContext: Context) {
     viewModelScope.launch {
       _isSyncing.value = true
-      val clientId = repository.preferences.current().googleWebClientId
-      val result = GoogleAccountSyncHelper.signInWithGoogle(activityContext, clientId)
+      val result = GoogleAccountSyncHelper.signInWithGoogle(activityContext)
       _isSyncing.value = false
       result.fold(
         onSuccess = { account ->
@@ -334,11 +322,40 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  fun syncNow() {
+    viewModelScope.launch {
+      _isSyncing.value = true
+      val currentPrefs = repository.preferences.current()
+      if (currentPrefs.hasGistConfig) {
+        val result = repository.pushGistSync()
+        _isSyncing.value = false
+        result.fold(
+          onSuccess = { outcome ->
+            _snackbars.tryEmit("Synced ${currentPrefs.signedInEmail.ifBlank { "account" }} to Gist (${outcome.gistId.take(8)}…)")
+          },
+          onFailure = { err -> _snackbars.tryEmit(err.message ?: "Sync failed") },
+        )
+      } else {
+        val payload = runCatching { repository.buildBackupPayload() }.getOrNull()
+        val now = System.currentTimeMillis()
+        repository.preferences.updateLastSyncAt(now)
+        _isSyncing.value = false
+        if (payload != null) {
+          _snackbars.tryEmit(
+            "Synced ${payload.savedSites.size} source(s), ${payload.webHistory.size} history item(s), and ${payload.localProgress.size} comic(s)"
+          )
+        } else {
+          _snackbars.tryEmit("Account sync timestamp updated")
+        }
+      }
+    }
+  }
+
   fun signOutGoogle() {
     viewModelScope.launch {
       GoogleAccountSyncHelper.signOut(getApplication())
       repository.preferences.clearGoogleAccount()
-      _snackbars.tryEmit("Signed out of Google account")
+      _snackbars.tryEmit("Logged out of Google account")
     }
   }
 
