@@ -29,7 +29,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -42,12 +43,16 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.BrightnessLow
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,22 +73,32 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.example.R
 import com.example.data.local.BlockedDomainEntity
 import com.example.data.service.AdShieldEngine
+import com.example.data.service.AnimeMangaSiteFilter
 import com.example.ui.theme.Amber400
 import com.example.ui.theme.Emerald400
 import com.example.ui.theme.Emerald500
 import com.example.ui.theme.Indigo400
+import com.example.ui.theme.Indigo600
 import com.example.ui.theme.Sky400
 import com.example.ui.theme.Surface700
+import com.example.ui.theme.Surface800
 import com.example.ui.theme.Surface900
 import com.example.ui.theme.Surface950
 import com.example.ui.theme.Zinc100
+import com.example.ui.theme.Zinc300
 import com.example.ui.theme.Zinc400
 import com.example.ui.theme.Zinc500
+import com.example.ui.theme.Zinc700
 import com.example.ui.theme.Zinc800
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -92,20 +107,33 @@ fun WebReaderScreen(
   initialUrl: String,
   globalShieldEnabled: Boolean,
   domainRules: List<BlockedDomainEntity>,
+  savedSiteDomains: Set<String>,
   bookmarkedUrls: Set<String>,
   dimmerAlpha: Float,
   onSetDimmerAlpha: (Float) -> Unit,
   onRecordHistory: (url: String, title: String) -> Unit,
   onToggleBookmark: (url: String, title: String) -> Unit,
   onToggleDomainWhitelist: (domain: String, currentlyWhitelisted: Boolean) -> Unit,
+  onAllowSite: (name: String, originUrl: String) -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  var sessionAllowedDomains by remember { mutableStateOf<Set<String>>(emptySet()) }
+  val sessionAllowedImmediate = remember { java.util.concurrent.CopyOnWriteArraySet<String>() }
+  val allowedUserDomains = remember(savedSiteDomains, sessionAllowedDomains) {
+    savedSiteDomains + sessionAllowedDomains
+  }
+
   var currentUrl by remember { mutableStateOf(initialUrl) }
   var urlBarText by remember { mutableStateOf(initialUrl) }
   var pageTitle by remember { mutableStateOf(AdShieldEngine.extractDomain(initialUrl)) }
   var loadProgress by remember { mutableIntStateOf(0) }
-  var isLoading by remember { mutableStateOf(true) }
+  var blockedNonAnimeUrl by remember {
+    mutableStateOf(
+      if (AnimeMangaSiteFilter.isAllowedUrl(initialUrl, savedSiteDomains)) null else initialUrl
+    )
+  }
+  var isLoading by remember { mutableStateOf(blockedNonAnimeUrl == null) }
   var canGoBack by remember { mutableStateOf(false) }
   var canGoForward by remember { mutableStateOf(false) }
   var desktopMode by remember { mutableStateOf(false) }
@@ -130,12 +158,26 @@ fun WebReaderScreen(
   val customBlockedRef by rememberUpdatedState(customBlockedSet)
   val whitelistedRef by rememberUpdatedState(whitelistedSet)
   val currentDomainRef by rememberUpdatedState(currentDomain)
+  val allowedUserDomainsRef by rememberUpdatedState(allowedUserDomains)
 
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
+  var docStartScriptHandler by remember { mutableStateOf<ScriptHandler?>(null) }
+  var docStartShieldActive by remember { mutableStateOf(false) }
 
   BackHandler {
     val wv = webViewRef
-    if (wv != null && wv.canGoBack()) {
+    if (blockedNonAnimeUrl != null) {
+      val activeWebUrl = wv?.url.orEmpty()
+      if (wv != null && activeWebUrl.isNotBlank() && activeWebUrl != "about:blank" &&
+        AnimeMangaSiteFilter.isAllowedUrl(activeWebUrl, allowedUserDomains)
+      ) {
+        blockedNonAnimeUrl = null
+        currentUrl = activeWebUrl
+        urlBarText = activeWebUrl
+      } else {
+        onClose()
+      }
+    } else if (wv != null && wv.canGoBack()) {
       wv.goBack()
     } else {
       onClose()
@@ -144,12 +186,38 @@ fun WebReaderScreen(
 
   DisposableEffect(Unit) {
     onDispose {
+      docStartScriptHandler?.let { handler -> runCatching { handler.remove() } }
+      docStartScriptHandler = null
       runCatching { CookieManager.getInstance().flush() }
       webViewRef?.apply {
         stopLoading()
         destroy()
       }
       webViewRef = null
+    }
+  }
+
+  // Keep zero-flash document-start JS shield in sync with global/per-domain shield state
+  LaunchedEffect(webViewRef, isShieldEffective) {
+    val wv = webViewRef ?: return@LaunchedEffect
+    if (isShieldEffective == docStartShieldActive) return@LaunchedEffect
+    docStartScriptHandler?.let { handler ->
+      runCatching { handler.remove() }
+      docStartScriptHandler = null
+    }
+    if (isShieldEffective &&
+      WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+    ) {
+      docStartScriptHandler = runCatching {
+        WebViewCompat.addDocumentStartJavaScript(
+          wv,
+          AdShieldEngine.documentStartAdShieldScript,
+          setOf("*"),
+        )
+      }.getOrNull()
+      docStartShieldActive = docStartScriptHandler != null
+    } else {
+      docStartShieldActive = false
     }
   }
 
@@ -162,7 +230,9 @@ fun WebReaderScreen(
     }
     wv.settings.useWideViewPort = true
     wv.settings.loadWithOverviewMode = true
-    wv.reload()
+    if (blockedNonAnimeUrl == null) {
+      wv.reload()
+    }
   }
 
   Box(
@@ -205,6 +275,21 @@ fun WebReaderScreen(
             setAcceptThirdPartyCookies(webViewInstance, true)
           }
 
+          // Layer 1: Zero-flash document-start JavaScript registered BEFORE first loadUrl
+          if (isShieldEffective &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+          ) {
+            val handler = runCatching {
+              WebViewCompat.addDocumentStartJavaScript(
+                webViewInstance,
+                AdShieldEngine.documentStartAdShieldScript,
+                setOf("*"),
+              )
+            }.getOrNull()
+            docStartScriptHandler = handler
+            docStartShieldActive = handler != null
+          }
+
           setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
             val delta = scrollY - oldScrollY
             if (delta > 28 && toolbarVisible && scrollY > 120) {
@@ -221,16 +306,21 @@ fun WebReaderScreen(
             }
 
             override fun onReceivedTitle(view: WebView?, title: String?) {
+              if (blockedNonAnimeUrl != null) return
               val clean = title?.trim().orEmpty()
-              if (clean.isNotEmpty()) {
+              val activeUrl = view?.url.orEmpty()
+              if (clean.isNotEmpty() &&
+                activeUrl.isNotBlank() &&
+                AnimeMangaSiteFilter.isAllowedUrl(activeUrl, allowedUserDomainsRef)
+              ) {
                 pageTitle = clean
-                view?.url?.let { activeUrl -> onRecordHistory(activeUrl, clean) }
+                onRecordHistory(activeUrl, clean)
               }
             }
           }
 
           webViewClient = object : WebViewClient() {
-            // Layer 1: Network Request Blocker
+            // Layer 2: Network Request Blocker (EasyList / Brave Shields + custom blocklist)
             override fun shouldInterceptRequest(
               view: WebView?,
               request: WebResourceRequest?,
@@ -250,29 +340,51 @@ fun WebReaderScreen(
               return super.shouldInterceptRequest(view, request)
             }
 
-            // Layer 2: Strict Popup & Redirect Guard (never hand off to Chrome)
+            // Layer 3: Strict Popup/Redirect Guard + Anime/Manga-Only Main-Frame Filter
             override fun shouldOverrideUrlLoading(
               view: WebView?,
               request: WebResourceRequest?,
             ): Boolean {
               val targetUrl = request?.url?.toString() ?: return true
-              val blocked = AdShieldEngine.shouldBlockNavigation(
+              val adBlocked = AdShieldEngine.shouldBlockNavigation(
                 targetUrl = targetUrl,
                 currentPageDomain = currentDomainRef,
                 shieldActive = shieldEffectiveRef,
                 customBlockedDomains = customBlockedRef,
                 whitelistedDomains = whitelistedRef,
               )
-              if (blocked) {
+              if (adBlocked) {
                 blockedCount++
                 return true
               }
+
+              val isMainFrame = request.isForMainFrame
+              if (isMainFrame &&
+                !AnimeMangaSiteFilter.isAllowedUrl(targetUrl, allowedUserDomainsRef + sessionAllowedImmediate)
+              ) {
+                blockedNonAnimeUrl = targetUrl
+                currentUrl = targetUrl
+                urlBarText = targetUrl
+                isLoading = false
+                return true
+              }
+
+              blockedNonAnimeUrl = null
               return false
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
               super.onPageStarted(view, url, favicon)
               if (!url.isNullOrBlank()) {
+                if (!AnimeMangaSiteFilter.isAllowedUrl(url, allowedUserDomainsRef + sessionAllowedImmediate)) {
+                  view?.stopLoading()
+                  blockedNonAnimeUrl = url
+                  currentUrl = url
+                  urlBarText = url
+                  isLoading = false
+                  return
+                }
+                blockedNonAnimeUrl = null
                 currentUrl = url
                 urlBarText = url
               }
@@ -280,13 +392,16 @@ fun WebReaderScreen(
               canGoForward = view?.canGoForward() == true
             }
 
-            // Layer 3: Non-destructive Cosmetic Ad Hider
+            // Layer 4: Fallback Non-destructive Cosmetic Ad Hider
             override fun onPageFinished(view: WebView?, url: String?) {
               super.onPageFinished(view, url)
               isLoading = false
               canGoBack = view?.canGoBack() == true
               canGoForward = view?.canGoForward() == true
-              if (!url.isNullOrBlank()) {
+              if (blockedNonAnimeUrl != null) return
+              if (!url.isNullOrBlank() &&
+                AnimeMangaSiteFilter.isAllowedUrl(url, allowedUserDomainsRef)
+              ) {
                 currentUrl = url
                 urlBarText = url
                 val title = view?.title?.trim().orEmpty().ifBlank { AdShieldEngine.extractDomain(url) }
@@ -300,15 +415,16 @@ fun WebReaderScreen(
             }
           }
 
-          loadUrl(initialUrl)
+          if (blockedNonAnimeUrl == null) {
+            loadUrl(initialUrl)
+          }
           webViewRef = this
         }
       },
     )
 
-    // Eye-Care Reader Dimmer overlay (non-blocking touch pass-through via color overlay box?
-    // Keep clickable=false so scroll & tap pass straight through to WebView!)
-    if (localDimmer > 0.01f) {
+    // Eye-Care Reader Dimmer overlay (non-blocking touch pass-through)
+    if (localDimmer > 0.01f && blockedNonAnimeUrl == null) {
       Box(
         modifier = Modifier
           .fillMaxSize()
@@ -316,9 +432,35 @@ fun WebReaderScreen(
       )
     }
 
+    // Clean #09090B "Anime & Manga Only" Screen when a non-anime/manga website is blocked
+    blockedNonAnimeUrl?.let { blockedUrl ->
+      val blockedDomain = remember(blockedUrl) {
+        AdShieldEngine.extractDomain(blockedUrl).ifBlank { blockedUrl }
+      }
+      AnimeMangaOnlyBlockedOverlay(
+        blockedDomain = blockedDomain,
+        onBackToSources = onClose,
+        onAllowThisSite = {
+          val domain = AdShieldEngine.extractDomain(blockedUrl)
+          val originUrl = AnimeMangaSiteFilter.extractOriginUrl(blockedUrl)
+          val siteName = AnimeMangaSiteFilter.suggestedSiteName(blockedUrl)
+          if (domain.isNotBlank()) {
+            sessionAllowedImmediate.add(domain)
+            sessionAllowedDomains = sessionAllowedDomains + domain
+          }
+          onAllowSite(siteName, originUrl)
+          blockedNonAnimeUrl = null
+          isLoading = true
+          currentUrl = blockedUrl
+          urlBarText = blockedUrl
+          webViewRef?.loadUrl(blockedUrl)
+        },
+      )
+    }
+
     // Auto-hiding Top Immersive URL & Shield Toolbar
     AnimatedVisibility(
-      visible = toolbarVisible,
+      visible = toolbarVisible || blockedNonAnimeUrl != null,
       enter = slideInVertically { -it },
       exit = slideOutVertically { -it },
       modifier = Modifier.align(Alignment.TopCenter),
@@ -347,7 +489,7 @@ fun WebReaderScreen(
               )
             }
 
-            // Editable URL bar
+            // Editable URL bar (supports direct URLs & Brave Search safesearch=off)
             Surface(
               modifier = Modifier.weight(1f),
               color = Surface700,
@@ -364,7 +506,16 @@ fun WebReaderScreen(
                 keyboardActions = KeyboardActions(
                   onGo = {
                     val target = AdShieldEngine.resolveUserInputToUrl(urlBarText)
-                    webViewRef?.loadUrl(target)
+                    currentUrl = target
+                    urlBarText = target
+                    if (AnimeMangaSiteFilter.isAllowedUrl(target, allowedUserDomains)) {
+                      blockedNonAnimeUrl = null
+                      isLoading = true
+                      webViewRef?.loadUrl(target)
+                    } else {
+                      blockedNonAnimeUrl = target
+                      isLoading = false
+                    }
                   }
                 ),
                 modifier = Modifier
@@ -387,7 +538,9 @@ fun WebReaderScreen(
                 .clickable {
                   if (currentDomain.isNotBlank()) {
                     onToggleDomainWhitelist(currentDomain, isCurrentDomainWhitelisted)
-                    webViewRef?.reload()
+                    if (blockedNonAnimeUrl == null) {
+                      webViewRef?.reload()
+                    }
                   }
                 }
                 .testTag("web_reader_shield_chip"),
@@ -416,7 +569,7 @@ fun WebReaderScreen(
             }
           }
 
-          if (isLoading && loadProgress in 1..99) {
+          if (isLoading && loadProgress in 1..99 && blockedNonAnimeUrl == null) {
             LinearProgressIndicator(
               progress = { loadProgress / 100f },
               modifier = Modifier
@@ -430,9 +583,9 @@ fun WebReaderScreen(
       }
     }
 
-    // Auto-hiding Bottom Reader Controls Bar
+    // Auto-hiding Bottom Reader Controls Bar (hidden while Anime & Manga Only screen is active)
     AnimatedVisibility(
-      visible = toolbarVisible,
+      visible = toolbarVisible && blockedNonAnimeUrl == null,
       enter = slideInVertically { it },
       exit = slideOutVertically { it },
       modifier = Modifier.align(Alignment.BottomCenter),
@@ -518,6 +671,121 @@ fun WebReaderScreen(
               tint = Zinc100,
             )
           }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun AnimeMangaOnlyBlockedOverlay(
+  blockedDomain: String,
+  onBackToSources: () -> Unit,
+  onAllowThisSite: () -> Unit,
+) {
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(Surface950)
+      .statusBarsPadding()
+      .navigationBarsPadding()
+      .padding(horizontal = 24.dp, vertical = 32.dp)
+      .testTag("anime_manga_only_blocked_screen"),
+    contentAlignment = Alignment.Center,
+  ) {
+    Surface(
+      modifier = Modifier
+        .fillMaxWidth()
+        .widthIn(max = 440.dp),
+      color = Surface800,
+      shape = RoundedCornerShape(24.dp),
+      border = BorderStroke(1.dp, Zinc800),
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 24.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        Box(
+          modifier = Modifier
+            .size(64.dp)
+            .clip(CircleShape)
+            .background(Indigo600.copy(alpha = 0.18f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Filled.PublicOff,
+            contentDescription = stringResource(R.string.blocked_site_title),
+            tint = Indigo400,
+            modifier = Modifier.size(30.dp),
+          )
+        }
+
+        Text(
+          text = stringResource(R.string.blocked_site_title),
+          style = MaterialTheme.typography.headlineSmall,
+          color = Zinc100,
+          textAlign = TextAlign.Center,
+        )
+
+        Surface(
+          color = Surface700,
+          shape = RoundedCornerShape(10.dp),
+          border = BorderStroke(1.dp, Zinc700),
+        ) {
+          Text(
+            text = blockedDomain,
+            style = MaterialTheme.typography.labelMedium,
+            color = Sky400,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+          )
+        }
+
+        Text(
+          text = stringResource(R.string.blocked_site_desc),
+          style = MaterialTheme.typography.bodyMedium,
+          color = Zinc300,
+          textAlign = TextAlign.Center,
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Button(
+          onClick = onBackToSources,
+          colors = ButtonDefaults.buttonColors(
+            containerColor = Indigo600,
+            contentColor = Zinc100,
+          ),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .testTag("blocked_site_back_to_sources_button"),
+        ) {
+          Text(
+            text = stringResource(R.string.blocked_site_back_to_sources),
+            style = MaterialTheme.typography.labelLarge,
+          )
+        }
+
+        OutlinedButton(
+          onClick = onAllowThisSite,
+          border = BorderStroke(1.dp, Zinc700),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .testTag("blocked_site_allow_button"),
+        ) {
+          Text(
+            text = stringResource(R.string.blocked_site_allow_site),
+            style = MaterialTheme.typography.labelLarge,
+            color = Zinc100,
+          )
         }
       }
     }

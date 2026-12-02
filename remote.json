@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.2",
-  "latestVersionCode": 3,
-  "releaseNotes": "v1.0.2: Brave Search (safesearch=off) with zero-flash document-start ad shield, Anime/Manga/Manhwa/Manhua-only site filter, multi-select source categories, and custom 3D obsidian splash animation & icon.",
+  "latestVersion": "1.0.3",
+  "latestVersionCode": 4,
+  "releaseNotes": "v1.0.3: Brave Search (safesearch=off), zero-flash document-start Ad Shield (WebViewCompat) with expanded EasyList/Brave ad & popunder blocklist, and Anime/Manga/Manhwa/Manhua-only site filter (18+ allowed) with Allow This Site override.",
   "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest"
 }

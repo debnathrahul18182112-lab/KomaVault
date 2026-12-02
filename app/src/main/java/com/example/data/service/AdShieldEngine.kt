@@ -3,51 +3,32 @@ package com.example.data.service
 import android.net.Uri
 import android.webkit.WebResourceResponse
 import java.io.ByteArrayInputStream
+import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 /**
- * 3-Layer Ad & Popup Shield Engine:
- * 1. O(1) host suffix lookup against built-in + custom blocked ad domains
- * 2. Strict scheme & redirect/popup blocker (intent://, market://, tel:, spam redirects)
- * 3. Non-destructive cosmetic CSS/JS overlay hider preserving manga <img>/<canvas>
+ * 4-Layer Zero-Flash Ad & Popup Shield Engine:
+ * 1. Zero-flash document-start JavaScript (`WebViewCompat.addDocumentStartJavaScript`) blocking
+ *    `window.open` popups & hiding ad overlays BEFORE initial page render
+ * 2. O(1) host suffix lookup against expanded EasyList / Brave Shields ad & popunder blocklist
+ * 3. Strict scheme & redirect/popup blocker (intent://, market://, tel:, popunder redirects)
+ * 4. Non-destructive cosmetic CSS/JS overlay hider fallback preserving manga <img>/<canvas>/<video>
  */
 object AdShieldEngine {
 
   private val builtInAdDomains: HashSet<String> = hashSetOf(
+    // Google & Major Display Ad Networks
     "doubleclick.net",
     "googlesyndication.com",
     "googleadservices.com",
     "googletagservices.com",
+    "googletagmanager.com",
+    "google-analytics.com",
     "pagead2.googlesyndication.com",
     "adservice.google.com",
-    "popads.net",
-    "popcash.net",
-    "propellerads.com",
-    "propellerclick.com",
-    "adsterra.com",
-    "highperformanceformat.com",
-    "profitablecpmrate.com",
-    "topcreativeformat.com",
-    "exoclick.com",
-    "exosrv.com",
-    "realsrv.com",
-    "juicyads.com",
-    "mgid.com",
-    "taboola.com",
-    "outbrain.com",
-    "hilltopads.net",
-    "hilltopads.com",
-    "clickadu.com",
-    "clickadu.net",
-    "ad-maven.com",
-    "admaven.com",
-    "a-ads.com",
-    "trafficjunky.net",
-    "trafficjunky.com",
-    "adroll.com",
-    "revcontent.com",
+    "tpc.googlesyndication.com",
     "adnxs.com",
     "criteo.com",
     "criteo.net",
@@ -61,30 +42,179 @@ object AdShieldEngine {
     "zedo.com",
     "bidswitch.net",
     "casalemedia.com",
+    "indexww.com",
+    "33across.com",
+    "lijit.com",
+    "sovrn.com",
+    "triplelift.com",
+    "sharethrough.com",
+    "undertone.com",
+    "teads.tv",
+    "spotxchange.com",
+    "vidazoo.com",
+    "connatix.com",
+    "primis.tech",
+    "anyclip.com",
+    "adform.net",
+    "adroll.com",
+    "revcontent.com",
+    "taboola.com",
+    "outbrain.com",
+    "mgid.com",
+    "clck.mgid.com",
+    "servicer.mgid.com",
+    "jsc.mgid.com",
+    "adskeeper.com",
+    "adskeeper.co.uk",
+    "bidgear.com",
+    "adtrue.com",
+    "adblade.com",
+    "bidvertiser.com",
+    "infolinks.com",
+    "chitika.com",
+    "pubfuture.com",
+    "pubfuture-ad.com",
+
+    // Popunder, Popads, In-Page Push & Manga/Anime Site Ad Networks
+    "popads.net",
+    "popcash.net",
+    "popmyads.com",
+    "propellerads.com",
+    "propellerclick.com",
+    "propeller-tracking.com",
+    "propu.sh",
+    "monetag.com",
+    "adsterra.com",
+    "highperformanceformat.com",
+    "highrevenuegate.com",
+    "toprevenuegate.com",
+    "revenuecpmgate.com",
+    "profitablecpmrate.com",
+    "profitabledisplaynetwork.com",
+    "profitablegatecpm.com",
+    "effectivegatecpm.com",
+    "topcreativeformat.com",
+    "wayfarerorthodox.com",
+    "discreetfield.com",
+    "gossipering.com",
+    "hilltopads.net",
+    "hilltopads.com",
+    "clickadu.com",
+    "clickadu.net",
+    "ad-maven.com",
+    "admaven.com",
+    "adcash.com",
+    "acscdn.com",
+    "acint.net",
+    "ufpcdn.com",
+    "bcloudhost.com",
+    "a-ads.com",
+    "galaksion.com",
+    "richpush.co",
+    "richads.com",
+    "evadav.com",
+    "pushhouse.net",
+    "rollerads.com",
+    "kadam.net",
+    "zeropark.com",
+    "directrev.com",
     "onclkds.com",
+    "onclasrv.com",
     "onclickalgo.com",
+    "onclickmax.com",
+    "onclicktop.com",
+    "onclickperformance.com",
+    "deloplen.com",
+    "dolohen.com",
     "pushame.com",
     "pushub.net",
+    "pushwhy.com",
+    "pushno.com",
     "notifpush.com",
-    "mc.yandex.ru",
+    "in-page-push.com",
+    "alwingulla.com",
+    "whoursie.com",
+    "glizauvo.net",
+    "stoampaliy.net",
+    "thaudray.com",
+    "vemtoutcheeg.com",
+    "gleecheek.net",
+    "choupsee.com",
+    "grookilteepsou.net",
+    "outoctillery.com",
+    "bvtpk.com",
+    "wpadmngr.com",
+    "o333o.com",
+    "optnx.com",
+    "dtscout.com",
+    "adspyglass.com",
+
+    // Adult / Manga-Aggregator Popunder & Banner Networks
+    "exoclick.com",
+    "exosrv.com",
+    "exdynsrv.com",
+    "realsrv.com",
+    "magsrv.com",
+    "pemsrv.com",
+    "juicyads.com",
+    "trafficjunky.net",
+    "trafficjunky.com",
+    "trafficstars.com",
+    "trafficfactory.biz",
+    "tsyndicate.com",
+    "mnaspm.com",
+    "xlirdr.com",
+    "plugrush.com",
+    "ero-advertising.com",
+    "adtng.com",
+    "adnium.com",
+    "chaturbate.com",
+    "stripchat.com",
+    "bongacams.com",
+    "livejasmin.com",
+    "camsoda.com",
+
+    // Betting / Casino Spam Redirects
     "1xbet.com",
     "melbet.com",
     "bet365.com",
     "betway.com",
     "mostbet.com",
+    "linebet.com",
+    "parimatch.com",
     "stake.com",
-    "adskeeper.com",
-    "adskeeper.co.uk",
-    "tsyndicate.com",
-    "trafficstars.com",
-    "plugrush.com",
-    "ero-advertising.com",
-    "adtng.com",
-    "adnium.com",
-    "monetag.com",
-    "alwingulla.com",
-    "in-page-push.com",
-    "acscdn.com",
+    "bc.game",
+    "roobet.com",
+    "22bet.com",
+
+    // EasyList / Brave Shields Trackers & Telemetry
+    "mc.yandex.ru",
+    "an.yandex.ru",
+    "scorecardresearch.com",
+    "quantserve.com",
+    "demdex.net",
+    "krxd.net",
+    "bluekai.com",
+    "rlcdn.com",
+    "tapad.com",
+    "adsafeprotected.com",
+    "doubleverify.com",
+    "omtrdc.net",
+    "hotjar.com",
+    "clarity.ms",
+    "ads-twitter.com",
+    "analytics.tiktok.com",
+    "bat.bing.com",
+    "pippio.com",
+    "unityads.unity3d.com",
+    "applovin.com",
+    "ironsrc.com",
+    "inmobi.com",
+    "chartboost.com",
+    "startappservice.com",
+    "mintegral.com",
+    "vungle.com",
+    "adcolony.com",
   )
 
   private val blockedSchemes = setOf(
@@ -103,6 +233,8 @@ object AdShieldEngine {
   private val suspiciousRedirectTokens = listOf(
     "popunder",
     "popads",
+    "pop.js",
+    "popunder.js",
     "click.php?key=",
     "/afu.php",
     "/redirect/ad",
@@ -110,6 +242,10 @@ object AdShieldEngine {
     "casino-bonus",
     "1xbet",
     "adclick",
+    "pagead/js/adsbygoogle",
+    "in-page-push",
+    "aclib.runpop",
+    "adsterra",
   )
 
   const val MOBILE_CHROME_USER_AGENT =
@@ -121,7 +257,7 @@ object AdShieldEngine {
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
   /**
-   * Resolves arbitrary user input into an in-app HTTPS URL or in-app search query.
+   * Resolves arbitrary user input into an in-app HTTPS URL or Brave Search query (safesearch=off).
    */
   fun resolveUserInputToUrl(rawInput: String): String {
     val trimmed = rawInput.trim()
@@ -142,13 +278,18 @@ object AdShieldEngine {
       "https://$trimmed"
     } else {
       val encoded = URLEncoder.encode(trimmed, StandardCharsets.UTF_8.name())
-      "https://duckduckgo.com/?q=$encoded"
+      "https://search.brave.com/search?q=$encoded&safesearch=off"
     }
   }
 
   fun extractDomain(url: String): String {
-    val parsedHost = runCatching { Uri.parse(url).host }.getOrNull().orEmpty()
-    return parsedHost.lowercase(Locale.US).removePrefix("www.")
+    val androidHost = runCatching { Uri.parse(url).host }.getOrNull()
+    val host = if (!androidHost.isNullOrBlank()) {
+      androidHost
+    } else {
+      runCatching { URI(url).host }.getOrNull().orEmpty()
+    }
+    return host.lowercase(Locale.US).removePrefix("www.")
   }
 
   fun isDomainWhitelisted(host: String, whitelistedDomains: Set<String>): Boolean {
@@ -165,7 +306,7 @@ object AdShieldEngine {
   }
 
   /**
-   * Layer 1: Fast O(1) suffix host match against built-in + user-blocked domains.
+   * Layer 2: Fast O(1) suffix host match against built-in + user-blocked domains.
    */
   fun shouldBlockRequest(
     requestUrl: String,
@@ -194,7 +335,7 @@ object AdShieldEngine {
   }
 
   /**
-   * Layer 2: Blocks non-HTTP schemes, ad/betting redirects, and off-domain popup hijacks.
+   * Layer 3: Blocks non-HTTP schemes, ad/betting redirects, and off-domain popup hijacks.
    */
   fun shouldBlockNavigation(
     targetUrl: String,
@@ -203,8 +344,7 @@ object AdShieldEngine {
     customBlockedDomains: Set<String>,
     whitelistedDomains: Set<String>,
   ): Boolean {
-    val parsed = runCatching { Uri.parse(targetUrl) }.getOrNull() ?: return true
-    val scheme = parsed.scheme?.lowercase(Locale.US).orEmpty()
+    val scheme = extractScheme(targetUrl) ?: return true
 
     if (scheme in blockedSchemes || (scheme != "http" && scheme != "https")) {
       return true
@@ -222,6 +362,16 @@ object AdShieldEngine {
     )
   }
 
+  private fun extractScheme(url: String): String? {
+    val androidScheme = runCatching { Uri.parse(url).scheme }.getOrNull()
+    val resolved = if (!androidScheme.isNullOrBlank()) {
+      androidScheme
+    } else {
+      runCatching { URI(url).scheme }.getOrNull()
+    }
+    return resolved?.lowercase(Locale.US)
+  }
+
   fun emptyBlockedResponse(): WebResourceResponse = WebResourceResponse(
     "text/plain",
     "UTF-8",
@@ -231,28 +381,141 @@ object AdShieldEngine {
     ByteArrayInputStream(ByteArray(0)),
   )
 
+  private val cosmeticCssRules: String = listOf(
+    "ins.adsbygoogle",
+    "iframe[src*=\"doubleclick\"]",
+    "iframe[src*=\"googlesyndication\"]",
+    "iframe[src*=\"exoclick\"]",
+    "iframe[src*=\"exosrv\"]",
+    "iframe[src*=\"realsrv\"]",
+    "iframe[src*=\"magsrv\"]",
+    "iframe[src*=\"adsterra\"]",
+    "iframe[src*=\"juicyads\"]",
+    "iframe[src*=\"popads\"]",
+    "iframe[src*=\"propeller\"]",
+    "iframe[src*=\"hilltopads\"]",
+    "iframe[src*=\"clickadu\"]",
+    "iframe[src*=\"monetag\"]",
+    "iframe[src*=\"mgid\"]",
+    "iframe[src*=\"adskeeper\"]",
+    "iframe[src*=\"trafficjunky\"]",
+    "iframe[src*=\"trafficstars\"]",
+    "iframe[src*=\"tsyndicate\"]",
+    "iframe[src*=\"highperformanceformat\"]",
+    "iframe[src*=\"profitablecpmrate\"]",
+    "iframe[src*=\"bidgear\"]",
+    "iframe[id^=\"google_ads\"]",
+    "div[id^=\"google_ads\"]",
+    "div[id^=\"aswift_\"]",
+    ".ad-banner",
+    ".ads-banner",
+    ".ads-box",
+    ".ad-wrapper",
+    ".ads-wrapper",
+    ".sticky-ad",
+    ".sticky-ads",
+    ".floating-ad",
+    ".floating-ads",
+    ".ad-overlay",
+    ".popunder-overlay",
+    ".popup-ad",
+    ".interstitial-ad",
+    "[class*=\"ad-container\"]",
+    "[class*=\"ads-container\"]",
+    "[id*=\"taboola\"]",
+    "[id*=\"outbrain\"]",
+    "[class*=\"mgid\"]",
+    "[id*=\"mgid\"]",
+    "[data-ad-slot]",
+    "[data-ad-client]",
+    "a[href*=\"1xbet\"]",
+    "a[href*=\"melbet\"]",
+    "a[href*=\"mostbet\"]",
+    "a[href*=\"popads.net\"]",
+    "a[href*=\"exoclick.com\"]",
+  ).joinToString(", ") +
+    " { display: none !important; visibility: hidden !important; height: 0 !important; min-height: 0 !important; opacity: 0 !important; pointer-events: none !important; }"
+
+  private fun jsStringLiteral(value: String): String = buildString(value.length + 16) {
+    append('"')
+    for (ch in value) {
+      when (ch) {
+        '\\' -> append("\\\\")
+        '"' -> append("\\\"")
+        '\n' -> append("\\n")
+        '\r' -> append("\\r")
+        else -> append(ch)
+      }
+    }
+    append('"')
+  }
+
   /**
-   * Layer 3: Non-destructive cosmetic CSS/JS hider injected in onPageFinished.
-   * Never hides manga <img> or <canvas> elements.
+   * Layer 1 (Zero-Flash): Executed at document-start via WebViewCompat.addDocumentStartJavaScript
+   * BEFORE HTML parsing / first paint. Immediately neutralizes window.open popups and injects
+   * cosmetic ad-hiding rules the instant documentElement/head exists.
+   * Strictly preserves manga <img>, <canvas>, <video>, and Cloudflare widgets.
+   */
+  val documentStartAdShieldScript: String = """
+    (function() {
+      try {
+        if (window.__komaDocStartShield) return;
+        window.__komaDocStartShield = true;
+
+        var noopOpen = function() { return null; };
+        try {
+          Object.defineProperty(window, 'open', {
+            value: noopOpen,
+            writable: false,
+            configurable: true
+          });
+        } catch (_) {
+          window.open = noopOpen;
+        }
+
+        var cssText = ${jsStringLiteral(cosmeticCssRules)};
+        var injectStyle = function() {
+          if (document.getElementById('komavault-ad-shield')) return true;
+          var root = document.head || document.documentElement;
+          if (!root) return false;
+          var style = document.createElement('style');
+          style.id = 'komavault-ad-shield';
+          style.textContent = cssText;
+          root.appendChild(style);
+          return true;
+        };
+
+        if (!injectStyle() && typeof MutationObserver !== 'undefined') {
+          var obs = new MutationObserver(function() {
+            if (injectStyle()) {
+              obs.disconnect();
+            }
+          });
+          obs.observe(document, { childList: true, subtree: true });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+          injectStyle();
+        }, { once: true });
+      } catch (e) {}
+    })();
+  """.trimIndent()
+
+  /**
+   * Layer 4 (Fallback): Non-destructive cosmetic CSS/JS hider injected in onPageFinished
+   * for WebViews without DOCUMENT_START_JAVASCRIPT support and late-injected ad overlays.
+   * Never hides manga <img>, <canvas>, or <video> elements.
    */
   val cosmeticAdHiderScript: String = """
     (function() {
       try {
-        if (window.__komaShieldApplied) return;
-        window.__komaShieldApplied = true;
-        var style = document.createElement('style');
-        style.id = 'komavault-ad-shield';
-        style.textContent = [
-          'ins.adsbygoogle, iframe[src*="doubleclick"], iframe[src*="googlesyndication"],',
-          'iframe[src*="exoclick"], iframe[src*="adsterra"], iframe[src*="juicyads"],',
-          'iframe[src*="popads"], iframe[src*="propeller"], iframe[src*="mgid"],',
-          'iframe[id^="google_ads"], div[id^="google_ads"], .ad-banner, .ads-banner,',
-          '.sticky-ad, .floating-ad, .ad-overlay, .popunder-overlay, [class*="ad-container"],',
-          '[id*="taboola"], [id*="outbrain"], [class*="mgid"], [data-ad-slot]',
-          '{ display: none !important; visibility: hidden !important; height: 0 !important; pointer-events: none !important; }'
-        ].join(' ');
-        (document.head || document.documentElement).appendChild(style);
         window.open = function() { return null; };
+        if (!document.getElementById('komavault-ad-shield')) {
+          var style = document.createElement('style');
+          style.id = 'komavault-ad-shield';
+          style.textContent = ${jsStringLiteral(cosmeticCssRules)};
+          (document.head || document.documentElement).appendChild(style);
+        }
       } catch (e) {}
     })();
   """.trimIndent()

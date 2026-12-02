@@ -366,11 +366,11 @@ object AnimeMangaSiteFilter {
    * Returns true if the URL is permitted in the Anime/Manga/Manhwa/Manhua/Doujinshi Web Reader.
    */
   fun isAllowedUrl(url: String, userSavedDomains: Set<String>): Boolean {
-    val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return false
-    val scheme = parsed.scheme?.lowercase(Locale.US).orEmpty()
+    val components = parseUrlComponents(url) ?: return false
+    val scheme = components.scheme
     if (scheme != "http" && scheme != "https") return false
 
-    val host = parsed.host?.lowercase(Locale.US)?.removePrefix("www.").orEmpty()
+    val host = components.host
     if (host.isBlank()) return false
 
     // 1. Always allow Brave Search (used for discovering anime/manga/doujinshi sources)
@@ -389,10 +389,15 @@ object AnimeMangaSiteFilter {
     if (domainKeywords.any { host.contains(it) }) return true
 
     // 6. Allow niche sites whose URL path explicitly targets manga/anime/manhwa/manhua/doujin/scans
-    val pathAndQuery = ((parsed.path ?: "") + "?" + (parsed.query ?: "")).lowercase(Locale.US)
+    val pathAndQuery = components.pathAndQuery
     if (urlPathKeywords.any { pathAndQuery.contains(it) }) return true
 
     return false
+  }
+
+  fun extractOriginUrl(url: String): String {
+    val components = parseUrlComponents(url) ?: return url
+    return "${components.scheme}://${components.rawHost}"
   }
 
   fun suggestedSiteName(url: String): String {
@@ -401,6 +406,42 @@ object AnimeMangaSiteFilter {
     val core = host.substringBefore(".")
     return core.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
       .ifBlank { host }
+  }
+
+  private data class ParsedUrlComponents(
+    val scheme: String,
+    val rawHost: String,
+    val host: String,
+    val pathAndQuery: String,
+  )
+
+  private fun parseUrlComponents(url: String): ParsedUrlComponents? {
+    val androidUri = runCatching { Uri.parse(url) }.getOrNull()
+    val aScheme = runCatching { androidUri?.scheme }.getOrNull()
+    val aHost = runCatching { androidUri?.host }.getOrNull()
+    if (!aScheme.isNullOrBlank() && !aHost.isNullOrBlank()) {
+      val path = runCatching { androidUri?.path }.getOrNull().orEmpty()
+      val query = runCatching { androidUri?.query }.getOrNull().orEmpty()
+      return ParsedUrlComponents(
+        scheme = aScheme.lowercase(Locale.US),
+        rawHost = aHost.lowercase(Locale.US),
+        host = aHost.lowercase(Locale.US).removePrefix("www."),
+        pathAndQuery = "$path?$query".lowercase(Locale.US),
+      )
+    }
+
+    val javaUri = runCatching { java.net.URI(url) }.getOrNull() ?: return null
+    val jScheme = javaUri.scheme?.lowercase(Locale.US).orEmpty()
+    val jHost = javaUri.host?.lowercase(Locale.US).orEmpty()
+    if (jScheme.isBlank() || jHost.isBlank()) return null
+    val path = javaUri.rawPath.orEmpty()
+    val query = javaUri.rawQuery.orEmpty()
+    return ParsedUrlComponents(
+      scheme = jScheme,
+      rawHost = jHost,
+      host = jHost.removePrefix("www."),
+      pathAndQuery = "$path?$query".lowercase(Locale.US),
+    )
   }
 
   private fun matchesAnyDomain(host: String, domainSet: Set<String>): Boolean {

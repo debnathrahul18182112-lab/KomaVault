@@ -3,6 +3,7 @@ package com.example
 import com.example.data.local.SavedSiteEntity
 import com.example.data.reader.NaturalOrderComparator
 import com.example.data.service.AdShieldEngine
+import com.example.data.service.AnimeMangaSiteFilter
 import com.example.data.service.GistSyncService
 import com.example.data.service.GitHubAssetDto
 import com.example.data.service.GitHubReleaseDto
@@ -27,10 +28,66 @@ class KomaVaultCoreTest {
   }
 
   @Test
-  fun `ad shield resolves domains and search queries cleanly`() {
+  fun `ad shield resolves domains and brave search queries with safesearch off`() {
     assertEquals("https://comix.to", AdShieldEngine.resolveUserInputToUrl("comix.to"))
     assertEquals("https://mangadex.org/titles", AdShieldEngine.resolveUserInputToUrl("https://mangadex.org/titles"))
-    assertTrue(AdShieldEngine.resolveUserInputToUrl("solo leveling manhwa").startsWith("https://duckduckgo.com/?q="))
+    val searchUrl = AdShieldEngine.resolveUserInputToUrl("solo leveling manhwa")
+    assertTrue(searchUrl.startsWith("https://search.brave.com/search?q="))
+    assertTrue(searchUrl.endsWith("&safesearch=off"))
+  }
+
+  @Test
+  fun `ad shield blocks expanded easylist and popunder domains`() {
+    assertTrue(
+      AdShieldEngine.shouldBlockRequest(
+        requestUrl = "https://cdn.popads.net/pop.js",
+        pageDomain = "comix.to",
+        customBlockedDomains = emptySet(),
+        whitelistedDomains = emptySet(),
+      )
+    )
+    assertTrue(
+      AdShieldEngine.shouldBlockRequest(
+        requestUrl = "https://scripts.monetag.com/tag.min.js",
+        pageDomain = "mangadex.org",
+        customBlockedDomains = emptySet(),
+        whitelistedDomains = emptySet(),
+      )
+    )
+    assertFalse(
+      AdShieldEngine.shouldBlockRequest(
+        requestUrl = "https://uploads.mangadex.org/data/chapter1/01.jpg",
+        pageDomain = "mangadex.org",
+        customBlockedDomains = emptySet(),
+        whitelistedDomains = emptySet(),
+      )
+    )
+    assertTrue(AdShieldEngine.documentStartAdShieldScript.contains("window"))
+    assertTrue(AdShieldEngine.documentStartAdShieldScript.contains("komavault-ad-shield"))
+  }
+
+  @Test
+  fun `anime manga site filter allows anime manga 18 plus brave search and saved sites while blocking general sites`() {
+    val saved = setOf("niche-reader.example")
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://comix.to/home", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://mangadex.org/titles", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://asuracomic.net/series", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://bato.to/browse", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://mangafire.to/home", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://hianime.to/home", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://animepahe.ru/", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://www.webtoons.com/en/", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://anilist.co/home", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://myanimelist.net/topmanga.php", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://nhentai.net/", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://search.brave.com/search?q=berserk&safesearch=off", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://niche-reader.example/ch/1", saved))
+    assertTrue(AnimeMangaSiteFilter.isAllowedUrl("https://custom-manhwa-scans.xyz/read", emptySet()))
+
+    assertFalse(AnimeMangaSiteFilter.isAllowedUrl("https://www.amazon.com/dp/123", saved))
+    assertFalse(AnimeMangaSiteFilter.isAllowedUrl("https://www.bbc.com/news", saved))
+    assertFalse(AnimeMangaSiteFilter.isAllowedUrl("https://www.instagram.com/explore", saved))
+    assertFalse(AnimeMangaSiteFilter.isAllowedUrl("https://www.cnn.com/world", saved))
   }
 
   @Test

@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.service.AdShieldEngine
 import com.example.data.service.GithubUpdaterService
 import com.example.ui.ActiveReader
 import com.example.ui.KomaTab
@@ -132,6 +133,9 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
   val bookmarkedUrlSet = remember(bookmarkedHistory) {
     bookmarkedHistory.map { it.url }.toHashSet()
   }
+  val savedSiteDomainSet = remember(savedSites) {
+    savedSites.map { AdShieldEngine.extractDomain(it.url) }.filter { it.isNotBlank() }.toHashSet()
+  }
   val pinnedSites = remember(savedSites) { savedSites.filter { it.isPinned } }
 
   LaunchedEffect(Unit) {
@@ -198,6 +202,7 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
           initialUrl = reader.initialUrl,
           globalShieldEnabled = prefs.adShieldEnabled,
           domainRules = blockedDomains,
+          savedSiteDomains = savedSiteDomainSet,
           bookmarkedUrls = bookmarkedUrlSet,
           dimmerAlpha = prefs.readerDimmerAlpha,
           onSetDimmerAlpha = { viewModel.setReaderDimmerAlpha(it) },
@@ -205,6 +210,9 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
           onToggleBookmark = { url, title -> viewModel.toggleBookmark(url, title) },
           onToggleDomainWhitelist = { domain, whitelisted ->
             viewModel.toggleDomainWhitelist(domain, whitelisted)
+          },
+          onAllowSite = { name, originUrl ->
+            viewModel.saveSite(name = name, url = originUrl, category = "Other")
           },
           onClose = { viewModel.closeActiveReader() },
         )
