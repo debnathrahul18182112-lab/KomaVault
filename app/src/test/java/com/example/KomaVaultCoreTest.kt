@@ -2,7 +2,10 @@ package com.example
 
 import com.example.data.local.SavedSiteEntity
 import com.example.data.local.SiteCategories
+import com.example.data.reader.ImageCropUtil
 import com.example.data.reader.NaturalOrderComparator
+import com.example.data.reader.ReaderSpread
+import com.example.data.reader.SpreadLayoutPlanner
 import com.example.data.service.AdShieldEngine
 import com.example.data.service.AnimeMangaSiteFilter
 import com.example.data.service.GistSyncService
@@ -148,5 +151,105 @@ class KomaVaultCoreTest {
     assertTrue(SiteCategories.matchesFilter("Anime,Manga", "Anime"))
     assertTrue(SiteCategories.matchesFilter("Anime,Manga", "Manga"))
     assertFalse(SiteCategories.matchesFilter("Anime,Manga", "Manhwa"))
+  }
+
+  @Test
+  fun `auto crop trims uniform white and black margins with 2px safety margin and 35 percent cap`() {
+    val w = 100
+    val h = 100
+    val white = 0xFFFFFFFF.toInt()
+    val black = 0xFF0A0A0A.toInt()
+    val midGray = 0xFF666666.toInt()
+
+    // Case 1: 15px near-white border on all 4 sides -> cropped with 2px safety margin (13..87)
+    val whiteBorderPixels = IntArray(w * h) { idx ->
+      val x = idx % w
+      val y = idx / w
+      if (x in 15 until 85 && y in 15 until 85) midGray else white
+    }
+    val whiteCrop = ImageCropUtil.computeCropBounds(w, h, whiteBorderPixels)
+    assertEquals(13, whiteCrop.left)
+    assertEquals(13, whiteCrop.top)
+    assertEquals(87, whiteCrop.right)
+    assertEquals(87, whiteCrop.bottom)
+
+    // Case 2: 12px near-black border on left/right with visible interior artwork
+    val blackBorderPixels = IntArray(w * h) { idx ->
+      val x = idx % w
+      val y = idx / w
+      if (x in 12 until 88 && y in 10 until 90) midGray else black
+    }
+    val blackCrop = ImageCropUtil.computeCropBounds(w, h, blackBorderPixels)
+    assertEquals(10, blackCrop.left)
+    assertEquals(8, blackCrop.top)
+    assertEquals(90, blackCrop.right)
+    assertEquals(92, blackCrop.bottom)
+
+    // Case 3: Huge 45px white border on left -> capped at 35% (35px) minus 2px safety margin = 33
+    val hugeLeftPixels = IntArray(w * h) { idx ->
+      val x = idx % w
+      if (x >= 45) midGray else white
+    }
+    val cappedCrop = ImageCropUtil.computeCropBounds(w, h, hugeLeftPixels)
+    assertTrue(cappedCrop.left <= 35)
+    assertEquals(33, cappedCrop.left)
+    assertEquals(100, cappedCrop.right)
+
+    // Case 4: Full-bleed dark/black page must never be over-cropped
+    val allBlackPixels = IntArray(w * h) { black }
+    val darkCrop = ImageCropUtil.computeCropBounds(w, h, allBlackPixels)
+    assertEquals(0, darkCrop.left)
+    assertEquals(0, darkCrop.top)
+    assertEquals(w, darkCrop.right)
+    assertEquals(h, darkCrop.bottom)
+  }
+
+  @Test
+  fun `spread layout planner handles cover offset, wide double spreads, and page index lookup`() {
+    assertTrue(SpreadLayoutPlanner.isWideSpread(1.42f))
+    assertFalse(SpreadLayoutPlanner.isWideSpread(0.71f))
+    assertFalse(SpreadLayoutPlanner.isWideSpread(1.15f))
+
+    // 7 pages with cover offset ON and page 3 (0-based) as a wide double-page spread:
+    // [Single(0), Pair(1,2), Single(3, wide=true), Pair(4,5), Single(6)]
+    val spreads = SpreadLayoutPlanner.buildSpreads(
+      pageCount = 7,
+      dualPageEnabled = true,
+      widePageIndices = setOf(3),
+      offsetCoverPage = true,
+    )
+    assertEquals(
+      listOf(
+        ReaderSpread.Single(0, isWideSpread = false),
+        ReaderSpread.Pair(1, 2),
+        ReaderSpread.Single(3, isWideSpread = true),
+        ReaderSpread.Pair(4, 5),
+        ReaderSpread.Single(6, isWideSpread = false),
+      ),
+      spreads,
+    )
+
+    assertEquals(0, SpreadLayoutPlanner.spreadIndexForPage(spreads, 0))
+    assertEquals(1, SpreadLayoutPlanner.spreadIndexForPage(spreads, 1))
+    assertEquals(1, SpreadLayoutPlanner.spreadIndexForPage(spreads, 2))
+    assertEquals(2, SpreadLayoutPlanner.spreadIndexForPage(spreads, 3))
+    assertEquals(3, SpreadLayoutPlanner.spreadIndexForPage(spreads, 5))
+    assertEquals(4, SpreadLayoutPlanner.spreadIndexForPage(spreads, 6))
+
+    // Cover offset OFF with wide page at index 1 keeps page 0 solo so wide page 1 is not paired
+    val noOffset = SpreadLayoutPlanner.buildSpreads(
+      pageCount = 4,
+      dualPageEnabled = true,
+      widePageIndices = setOf(1),
+      offsetCoverPage = false,
+    )
+    assertEquals(
+      listOf(
+        ReaderSpread.Single(0, isWideSpread = false),
+        ReaderSpread.Single(1, isWideSpread = true),
+        ReaderSpread.Pair(2, 3),
+      ),
+      noOffset,
+    )
   }
 }

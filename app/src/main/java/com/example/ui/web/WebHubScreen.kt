@@ -97,6 +97,37 @@ import com.example.ui.theme.Zinc800
 private val webCategories = SiteCategories.FILTER_TABS
 private val editableCategories = SiteCategories.SELECTABLE
 
+private data class AvailableReaderSpec(
+  val name: String,
+  val url: String,
+  val domain: String,
+  val category: String,
+)
+
+private val builtInAvailableReaders: List<AvailableReaderSpec> = listOf(
+  // Manga / Manhwa / Manhua
+  AvailableReaderSpec("Comix", "https://comix.to", "comix.to", "Manga,Manhwa,Manhua"),
+  AvailableReaderSpec("MangaDex", "https://mangadex.org", "mangadex.org", "Manga,Manhwa,Manhua"),
+  AvailableReaderSpec("Bato.to", "https://bato.to", "bato.to", "Manga,Manhwa,Manhua"),
+  AvailableReaderSpec("MangaFire", "https://mangafire.to", "mangafire.to", "Manga,Manhwa,Manhua"),
+  AvailableReaderSpec("Asura Scans", "https://asuracomic.net", "asuracomic.net", "Manhwa,Manhua"),
+  AvailableReaderSpec("Flame Comics", "https://flamecomics.xyz", "flamecomics.xyz", "Manhwa,Manga"),
+  AvailableReaderSpec("Webtoons", "https://www.webtoons.com", "webtoons.com", "Manhwa,Other"),
+  AvailableReaderSpec("MangaKakalot", "https://mangakakalot.com", "mangakakalot.com", "Manga,Manhwa,Manhua"),
+  AvailableReaderSpec("MangaNato", "https://manganato.com", "manganato.com", "Manga,Manhwa,Manhua"),
+  AvailableReaderSpec("MKissa", "https://mkissa.to", "mkissa.to", "Manga,Manhwa,Manhua"),
+  AvailableReaderSpec("ComicK", "https://comick.io", "comick.io", "Manga,Manhwa,Manhua"),
+  // Anime
+  AvailableReaderSpec("HiAnime", "https://hianime.to", "hianime.to", "Anime"),
+  AvailableReaderSpec("AnimePahe", "https://animepahe.ru", "animepahe.ru", "Anime"),
+  AvailableReaderSpec("AnimeKai", "https://animekai.to", "animekai.to", "Anime"),
+  AvailableReaderSpec("AllAnime", "https://allanime.to", "allanime.to", "Anime,Manga"),
+  AvailableReaderSpec("9AnimeTV", "https://9animetv.to", "9animetv.to", "Anime"),
+  AvailableReaderSpec("Miruro", "https://miruro.tv", "miruro.tv", "Anime"),
+  AvailableReaderSpec("AniList", "https://anilist.co", "anilist.co", "Anime,Manga,Other"),
+  AvailableReaderSpec("MyAnimeList", "https://myanimelist.net", "myanimelist.net", "Anime,Manga,Other"),
+)
+
 @Composable
 fun WebHubScreen(
   savedSites: List<SavedSiteEntity>,
@@ -114,11 +145,18 @@ fun WebHubScreen(
   var selectedSegment by rememberSaveable { mutableStateOf(0) } // 0 = Sources, 1 = Saved
   var selectedCategory by rememberSaveable { mutableStateOf(SiteCategories.ALL) }
   var urlInput by rememberSaveable { mutableStateOf("") }
+  var availableExpanded by rememberSaveable { mutableStateOf(true) }
   var readersExpanded by rememberSaveable { mutableStateOf(true) }
   var quickActionsExpanded by rememberSaveable { mutableStateOf(true) }
   var editingSite by remember { mutableStateOf<SavedSiteEntity?>(null) }
   var showAddSiteDialog by remember { mutableStateOf(false) }
 
+  val installedDomains = remember(savedSites) {
+    savedSites.map { AdShieldEngine.extractDomain(it.url) }.filter { it.isNotBlank() }.toHashSet()
+  }
+  val filteredAvailableReaders = remember(selectedCategory) {
+    builtInAvailableReaders.filter { SiteCategories.matchesFilter(it.category, selectedCategory) }
+  }
   val filteredSites = remember(savedSites, selectedCategory) {
     savedSites.filter { SiteCategories.matchesFilter(it.category, selectedCategory) }
   }
@@ -322,6 +360,42 @@ fun WebHubScreen(
       }
 
       if (selectedSegment == 0) {
+        // Expandable Card: Available Readers (Curated Pre-Loaded Catalog)
+        item {
+          ExpandableHubCard(
+            title = stringResource(R.string.web_available_readers),
+            countLabel = "${filteredAvailableReaders.size}",
+            expanded = availableExpanded,
+            onToggle = { availableExpanded = !availableExpanded },
+          ) {
+            if (filteredAvailableReaders.isEmpty()) {
+              Text(
+                text = "No catalog readers in \"$selectedCategory\".",
+                style = MaterialTheme.typography.bodySmall,
+                color = Zinc400,
+                modifier = Modifier.padding(16.dp),
+              )
+            } else {
+              Column {
+                filteredAvailableReaders.forEachIndexed { index, spec ->
+                  if (index > 0) HorizontalDivider(color = Zinc800)
+                  val isAdded = spec.domain in installedDomains
+                  AvailableReaderRow(
+                    spec = spec,
+                    isAdded = isAdded,
+                    onOpen = { onOpenUrl(spec.url) },
+                    onAdd = {
+                      if (!isAdded) {
+                        onSaveSite(0L, spec.name, spec.url, spec.category, false)
+                      }
+                    },
+                  )
+                }
+              }
+            }
+          }
+        }
+
         // Expandable Card: Installed Readers
         item {
           ExpandableHubCard(
@@ -575,6 +649,102 @@ private fun ExpandableHubCard(
           HorizontalDivider(color = Zinc800)
           content()
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun AvailableReaderRow(
+  spec: AvailableReaderSpec,
+  isAdded: Boolean,
+  onOpen: () -> Unit,
+  onAdd: () -> Unit,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clickable(onClick = onOpen)
+      .minimumInteractiveComponentSize()
+      .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+      .testTag("available_reader_${spec.domain}"),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Box(
+      modifier = Modifier
+        .size(40.dp)
+        .clip(CircleShape)
+        .background(Surface700),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = spec.name.take(1).uppercase(),
+        style = MaterialTheme.typography.titleMedium,
+        color = Sky400,
+        fontWeight = FontWeight.Bold,
+      )
+    }
+
+    Column(
+      modifier = Modifier.weight(1f),
+      verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+      Text(
+        text = spec.name,
+        style = MaterialTheme.typography.titleSmall,
+        color = Zinc100,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        text = spec.domain,
+        style = MaterialTheme.typography.bodySmall,
+        color = Zinc400,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      CategoryBadge(category = spec.category)
+    }
+
+    Surface(
+      color = if (isAdded) Emerald500.copy(alpha = 0.16f) else Blue500.copy(alpha = 0.16f),
+      shape = RoundedCornerShape(10.dp),
+      border = BorderStroke(
+        1.dp,
+        if (isAdded) Emerald500.copy(alpha = 0.45f) else Blue500.copy(alpha = 0.45f),
+      ),
+      modifier = Modifier
+        .clip(RoundedCornerShape(10.dp))
+        .clickable(onClick = if (isAdded) onOpen else onAdd)
+        .minimumInteractiveComponentSize()
+        .testTag(if (isAdded) "available_reader_added_${spec.domain}" else "available_reader_add_${spec.domain}"),
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Icon(
+          imageVector = if (isAdded) Icons.Filled.Check else Icons.Filled.Add,
+          contentDescription = if (isAdded) {
+            stringResource(R.string.web_action_added)
+          } else {
+            stringResource(R.string.web_action_add_short)
+          },
+          tint = if (isAdded) Emerald400 else Sky400,
+          modifier = Modifier.size(15.dp),
+        )
+        Text(
+          text = if (isAdded) {
+            stringResource(R.string.web_action_added)
+          } else {
+            stringResource(R.string.web_action_add_short)
+          },
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = if (isAdded) Emerald400 else Zinc100,
+        )
       }
     }
   }

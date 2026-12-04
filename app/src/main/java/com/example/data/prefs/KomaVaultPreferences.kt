@@ -29,6 +29,9 @@ data class AppPreferencesState(
   val adShieldEnabled: Boolean = true,
   val keepScreenOn: Boolean = true,
   val volumeKeyNavigation: Boolean = false,
+  val autoCropBorders: Boolean = false,
+  val dualPageInLandscape: Boolean = true,
+  val offsetCoverPage: Boolean = true,
   val readerDimmerAlpha: Float = 0f,
   val lastWebUrl: String = "",
   val lastWebTitle: String = "",
@@ -50,6 +53,9 @@ class KomaVaultPreferences(private val context: Context) {
     val AD_SHIELD_ENABLED = booleanPreferencesKey("ad_shield_enabled")
     val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
     val VOLUME_KEY_NAV = booleanPreferencesKey("volume_key_nav")
+    val AUTO_CROP_BORDERS = booleanPreferencesKey("auto_crop_borders")
+    val DUAL_PAGE_LANDSCAPE = booleanPreferencesKey("dual_page_in_landscape")
+    val OFFSET_COVER_PAGE = booleanPreferencesKey("offset_cover_page")
     val READER_DIMMER = floatPreferencesKey("reader_dimmer_alpha")
     val LAST_WEB_URL = stringPreferencesKey("last_web_url")
     val LAST_WEB_TITLE = stringPreferencesKey("last_web_title")
@@ -68,6 +74,9 @@ class KomaVaultPreferences(private val context: Context) {
       adShieldEnabled = prefs[Keys.AD_SHIELD_ENABLED] ?: true,
       keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true,
       volumeKeyNavigation = prefs[Keys.VOLUME_KEY_NAV] ?: false,
+      autoCropBorders = prefs[Keys.AUTO_CROP_BORDERS] ?: false,
+      dualPageInLandscape = prefs[Keys.DUAL_PAGE_LANDSCAPE] ?: true,
+      offsetCoverPage = prefs[Keys.OFFSET_COVER_PAGE] ?: true,
       readerDimmerAlpha = prefs[Keys.READER_DIMMER] ?: 0f,
       lastWebUrl = prefs[Keys.LAST_WEB_URL].orEmpty(),
       lastWebTitle = prefs[Keys.LAST_WEB_TITLE].orEmpty(),
@@ -117,6 +126,18 @@ class KomaVaultPreferences(private val context: Context) {
 
   suspend fun setVolumeKeyNavigation(enabled: Boolean) {
     context.komaVaultDataStore.edit { it[Keys.VOLUME_KEY_NAV] = enabled }
+  }
+
+  suspend fun setAutoCropBorders(enabled: Boolean) {
+    context.komaVaultDataStore.edit { it[Keys.AUTO_CROP_BORDERS] = enabled }
+  }
+
+  suspend fun setDualPageInLandscape(enabled: Boolean) {
+    context.komaVaultDataStore.edit { it[Keys.DUAL_PAGE_LANDSCAPE] = enabled }
+  }
+
+  suspend fun setOffsetCoverPage(enabled: Boolean) {
+    context.komaVaultDataStore.edit { it[Keys.OFFSET_COVER_PAGE] = enabled }
   }
 
   suspend fun setReaderDimmerAlpha(alpha: Float) {

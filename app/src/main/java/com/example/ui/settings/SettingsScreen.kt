@@ -106,6 +106,8 @@ fun SettingsScreen(
   onRemoveDomainRule: (String) -> Unit,
   onToggleKeepScreenOn: (Boolean) -> Unit,
   onToggleVolumeKeys: (Boolean) -> Unit,
+  onToggleAutoCropBorders: (Boolean) -> Unit,
+  onToggleDualPageInLandscape: (Boolean) -> Unit,
   onCheckForUpdates: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -499,6 +501,42 @@ fun SettingsScreen(
               Text("Use Volume Up/Down to flip pages in Offline Reader", style = MaterialTheme.typography.bodySmall, color = Zinc400)
             }
             Switch(checked = prefs.volumeKeyNavigation, onCheckedChange = onToggleVolumeKeys)
+          }
+          Spacer(modifier = Modifier.height(8.dp))
+          HorizontalDivider(color = Zinc800)
+          Spacer(modifier = Modifier.height(8.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(stringResource(R.string.offline_auto_crop_borders), style = MaterialTheme.typography.titleSmall, color = Zinc100)
+              Text("Trim uniform white or black page margins automatically", style = MaterialTheme.typography.bodySmall, color = Zinc400)
+            }
+            Switch(
+              checked = prefs.autoCropBorders,
+              onCheckedChange = onToggleAutoCropBorders,
+              modifier = Modifier.testTag("settings_auto_crop_switch"),
+            )
+          }
+          Spacer(modifier = Modifier.height(8.dp))
+          HorizontalDivider(color = Zinc800)
+          Spacer(modifier = Modifier.height(8.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(stringResource(R.string.offline_dual_page_landscape), style = MaterialTheme.typography.titleSmall, color = Zinc100)
+              Text("Pair portrait pages side-by-side in landscape paged mode", style = MaterialTheme.typography.bodySmall, color = Zinc400)
+            }
+            Switch(
+              checked = prefs.dualPageInLandscape,
+              onCheckedChange = onToggleDualPageInLandscape,
+              modifier = Modifier.testTag("settings_dual_page_switch"),
+            )
           }
         }
       }

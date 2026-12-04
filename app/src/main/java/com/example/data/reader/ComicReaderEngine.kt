@@ -93,6 +93,23 @@ class ComicReaderSession(
       }
     }
 
+  /**
+   * Returns aspect ratio (width / height) of a PDF page without rendering a bitmap.
+   */
+  suspend fun getPdfPageAspectRatio(pageIndex: Int): Float? = withContext(Dispatchers.IO) {
+    val renderer = pdfRenderer ?: return@withContext null
+    if (pageIndex < 0 || pageIndex >= renderer.pageCount) return@withContext null
+    pdfMutex.withLock {
+      runCatching {
+        renderer.openPage(pageIndex).use { page ->
+          if (page.width > 0 && page.height > 0) {
+            page.width.toFloat() / page.height.toFloat()
+          } else null
+        }
+      }.getOrNull()
+    }
+  }
+
   override fun close() {
     runCatching { pdfRenderer?.close() }
     runCatching { pdfPfd?.close() }

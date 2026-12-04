@@ -72,6 +72,7 @@ object AnimeMangaSiteFilter {
     "comick.io",
     "comick.cc",
     "comick.live",
+    "mkissa.to",
     "weebcentral.com",
     "mangasee123.com",
     "mangalife.us",

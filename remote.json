@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.6",
-  "latestVersionCode": 7,
-  "releaseNotes": "v1.0.6: Steady Web Reader toolbars (no scroll-resize jumping) plus true Full-Screen Mode toggle hiding app toolbars and Android system bars with a subtle floating Exit Full-Screen button.",
+  "latestVersion": "1.0.8",
+  "latestVersionCode": 9,
+  "releaseNotes": "v1.0.8: Added live Auto Crop Borders for offline CBZ/CBR/PDF pages, Landscape Dual-Page Spread Mode (RTL/LTR pairing with automatic wide-spread detection and optional Offset Cover Page), plus the 19-site Available readers catalog.",
   "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest"
 }

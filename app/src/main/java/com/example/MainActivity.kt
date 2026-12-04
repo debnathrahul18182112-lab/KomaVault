@@ -230,9 +230,15 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
             session = session,
             keepScreenOn = prefs.keepScreenOn,
             volumeKeyNavEnabled = prefs.volumeKeyNavigation,
+            autoCropBorders = prefs.autoCropBorders,
+            dualPageInLandscape = prefs.dualPageInLandscape,
+            offsetCoverPage = prefs.offsetCoverPage,
             volumeKeySteps = viewModel.volumeKeyStep,
             onToggleKeepScreenOn = { viewModel.setKeepScreenOn(it) },
             onToggleVolumeKeyNav = { viewModel.setVolumeKeyNavigation(it) },
+            onToggleAutoCropBorders = { viewModel.setAutoCropBorders(it) },
+            onToggleDualPageInLandscape = { viewModel.setDualPageInLandscape(it) },
+            onToggleOffsetCoverPage = { viewModel.setOffsetCoverPage(it) },
             onProgressChanged = { page, total, mode ->
               viewModel.updateComicProgress(session.comic.id, page, total, mode)
             },
@@ -354,6 +360,8 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
                     onRemoveDomainRule = { viewModel.removeDomainRule(it) },
                     onToggleKeepScreenOn = { viewModel.setKeepScreenOn(it) },
                     onToggleVolumeKeys = { viewModel.setVolumeKeyNavigation(it) },
+                    onToggleAutoCropBorders = { viewModel.setAutoCropBorders(it) },
+                    onToggleDualPageInLandscape = { viewModel.setDualPageInLandscape(it) },
                     onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
                   )
                 }

@@ -297,6 +297,18 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch { repository.preferences.setVolumeKeyNavigation(enabled) }
   }
 
+  fun setAutoCropBorders(enabled: Boolean) {
+    viewModelScope.launch { repository.preferences.setAutoCropBorders(enabled) }
+  }
+
+  fun setDualPageInLandscape(enabled: Boolean) {
+    viewModelScope.launch { repository.preferences.setDualPageInLandscape(enabled) }
+  }
+
+  fun setOffsetCoverPage(enabled: Boolean) {
+    viewModelScope.launch { repository.preferences.setOffsetCoverPage(enabled) }
+  }
+
   fun setReaderDimmerAlpha(alpha: Float) {
     viewModelScope.launch { repository.preferences.setReaderDimmerAlpha(alpha) }
   }

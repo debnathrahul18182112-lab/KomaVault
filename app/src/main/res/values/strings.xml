@@ -25,7 +25,10 @@
     <string name="web_jump_folders">Folders</string>
     <string name="web_input_placeholder">example.com or search…</string>
     <string name="web_add_site_cd">Save website to Installed readers</string>
+    <string name="web_available_readers">Available readers</string>
     <string name="web_installed_readers">Installed readers</string>
+    <string name="web_action_add_short">Add</string>
+    <string name="web_action_added">Added</string>
     <string name="web_quick_actions">Quick actions &amp; capture</string>
     <string name="web_action_add_source">Add Site Source</string>
     <string name="web_action_resume_last">Resume Last Web Chapter</string>
@@ -65,6 +68,9 @@
     <string name="offline_brightness">Brightness</string>
     <string name="offline_keep_screen_on">Keep Screen On</string>
     <string name="offline_volume_keys">Volume Key Turn</string>
+    <string name="offline_auto_crop_borders">Auto Crop Borders</string>
+    <string name="offline_dual_page_landscape">Dual-Page in Landscape</string>
+    <string name="offline_offset_cover_page">Offset Cover Page</string>
     <string name="offline_rar5_title">Unsupported CBR Archive</string>
 
     <!-- Histories & Saved -->
