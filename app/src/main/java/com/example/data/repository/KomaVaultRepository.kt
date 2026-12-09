@@ -16,6 +16,8 @@ import com.example.data.service.AppUpdateInfo
 import com.example.data.service.GistSyncOutcome
 import com.example.data.service.GistSyncService
 import com.example.data.service.GithubUpdaterService
+import com.example.data.service.KomaTlBridge
+import com.example.data.service.KomaTlHandoffPayload
 import com.example.data.service.KomaVaultBackupPayload
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -180,6 +182,54 @@ class KomaVaultRepository(private val appContext: Context) {
     }
     return imported
   }
+
+  /**
+   * Imports an incoming external archive URI (ACTION_VIEW / ACTION_SEND).
+   * Translated .cbz files from KomaTL are persisted cleanly in filesDir/komatl_translated/
+   * with a deterministic filename and deduplicated by URI on re-import.
+   */
+  suspend fun importIncomingArchive(
+    uri: Uri,
+    titleHint: String?,
+    isFromKomaTl: Boolean,
+  ): LocalComicEntity? {
+    if (!isFromKomaTl) {
+      return importFiles(listOf(uri)).firstOrNull()
+    }
+
+    val (persistedFile, cleanTitle) = KomaTlBridge.persistIncomingTranslatedArchive(
+      context = appContext,
+      sourceUri = uri,
+      titleHint = titleHint,
+    ).getOrElse { return null }
+
+    val parsed = comicEngine.importTranslatedArchiveFile(
+      file = persistedFile,
+      cleanTitle = cleanTitle,
+      seriesName = KomaTlBridge.TRANSLATED_SERIES_TAG,
+    ) ?: return null
+
+    val existing = localComicDao.findByUri(parsed.uriString)
+    return if (existing != null) {
+      val updated = existing.copy(
+        title = parsed.title,
+        format = parsed.format,
+        seriesName = parsed.seriesName,
+        coverPath = parsed.coverPath ?: existing.coverPath,
+        totalPages = if (parsed.totalPages > 0) parsed.totalPages else existing.totalPages,
+        currentPage = 0,
+        lastReadAt = System.currentTimeMillis(),
+      )
+      localComicDao.upsert(updated)
+      updated
+    } else {
+      val newId = localComicDao.upsert(parsed)
+      parsed.copy(id = newId)
+    }
+  }
+
+  suspend fun prepareChapterForKomaTl(comic: LocalComicEntity): Result<KomaTlHandoffPayload> =
+    KomaTlBridge.prepareChapterForTranslation(appContext, comic)
 
   suspend fun openComic(comic: LocalComicEntity): ComicOpenResult = comicEngine.openComic(comic)
 

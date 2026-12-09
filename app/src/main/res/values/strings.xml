@@ -75,6 +75,8 @@
     <string name="offline_zoom_out">Zoom out</string>
     <string name="offline_zoom_in">Zoom in</string>
     <string name="offline_zoom_reset">Reset zoom to 100%</string>
+    <string name="action_translate_in_komatl">Translate in KomaTL</string>
+    <string name="komatl_not_installed">Install KomaTL to translate chapters to English</string>
     <string name="offline_rar5_title">Unsupported CBR Archive</string>
 
     <!-- Histories & Saved -->

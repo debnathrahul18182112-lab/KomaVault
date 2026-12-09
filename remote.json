@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.10",
-  "latestVersionCode": 11,
-  "releaseNotes": "- In-app APK auto-updater with live download progress bar, MB counter, cancellation, and 1-tap Android Package Installer launch (no Chrome or GitHub browser needed)\n- High-resolution ARGB_8888 Offline Reader rendering (up to 2560px images & 3x DPI PDF pages with bounded LRU cache)\n- Smooth 1.0x–4.0x pinch/double-tap zoom, pan, and quick HUD zoom controls (- | 100% | +)",
+  "latestVersion": "1.1.0",
+  "latestVersionCode": 12,
+  "releaseNotes": "- Full 2-way KomaTL integration: send any offline chapter or image folder directly to KomaTL via \"Translate in KomaTL\" from the library card menu or Offline Reader top bar\n- Automatic incoming translated CBZ import: chapters returned from KomaTL are stored in the offline library without duplicates and opened directly in the Offline Reader\n- Non-destructive shared GitHub Gist sync: fetches existing Gist data before pushing and preserves all komatl_* keys alongside KomaVault backups",
   "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest/download/KomaVault-latest.apk"
 }

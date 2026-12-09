@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.CircularProgressIndicator
@@ -92,6 +93,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.local.LocalComicEntity
 import com.example.data.reader.ComicPageSource
 import com.example.data.reader.ComicReaderSession
 import com.example.data.reader.ImageCropUtil
@@ -132,6 +134,7 @@ fun OfflineReaderScreen(
   onToggleDualPageInLandscape: (Boolean) -> Unit,
   onToggleOffsetCoverPage: (Boolean) -> Unit,
   onProgressChanged: (page: Int, totalPages: Int, readingMode: String) -> Unit,
+  onTranslateInKomaTl: (LocalComicEntity) -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -671,6 +674,17 @@ fun OfflineReaderScreen(
                 tint = if (autoScrollActive) Emerald400 else Zinc100,
               )
             }
+          }
+
+          IconButton(
+            onClick = { onTranslateInKomaTl(session.comic) },
+            modifier = Modifier.testTag("offline_reader_translate_komatl_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Translate,
+              contentDescription = stringResource(R.string.action_translate_in_komatl),
+              tint = Emerald400,
+            )
           }
 
           IconButton(

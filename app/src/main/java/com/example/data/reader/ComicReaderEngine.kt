@@ -212,6 +212,34 @@ class ComicReaderEngine(private val context: Context) {
     createEntityFromDocumentUri(uri = uri, fallbackName = null, seriesName = "Imported")
   }
 
+  /**
+   * Imports or refreshes a durable translated .cbz file received from KomaTL, clearing any
+   * stale extracted page cache and cover thumbnail so updated pages display immediately.
+   */
+  suspend fun importTranslatedArchiveFile(
+    file: File,
+    cleanTitle: String,
+    seriesName: String,
+  ): LocalComicEntity? = withContext(Dispatchers.IO) {
+    if (!file.exists() || !file.isFile) return@withContext null
+    val uri = Uri.fromFile(file)
+    val uriString = uri.toString()
+
+    // Invalidate stale extracted pages & cover when a chapter is re-imported from KomaTL
+    runCatching { cacheDirFor(uriString).deleteRecursively() }
+    runCatching { File(coversDir, "${sha1Hex(uriString)}.jpg").delete() }
+
+    val (coverPath, pageCount) = extractZipCoverAndCount(uri)
+    LocalComicEntity(
+      title = cleanTitle.ifBlank { file.nameWithoutExtension.ifBlank { "Translated Chapter" } },
+      uriString = uriString,
+      format = "CBZ",
+      seriesName = seriesName,
+      coverPath = coverPath,
+      totalPages = pageCount,
+    )
+  }
+
   private fun createEntityFromDocumentUri(
     uri: Uri,
     fallbackName: String?,
@@ -300,7 +328,7 @@ class ComicReaderEngine(private val context: Context) {
     return runCatching {
       archiveDir.mkdirs()
       val canonicalBase = archiveDir.canonicalPath + File.separator
-      val inputStream = context.contentResolver.openInputStream(uri)
+      val inputStream = openUriInputStream(uri)
         ?: return ComicOpenResult.Error(
           title = "Cannot Open Archive",
           message = "The file may have been moved or storage permission expired. Try importing it again.",
@@ -518,7 +546,7 @@ class ComicReaderEngine(private val context: Context) {
     var firstCoverBytes: ByteArray? = null
     var firstEntryName: String? = null
 
-    context.contentResolver.openInputStream(uri)?.use { raw ->
+    openUriInputStream(uri)?.use { raw ->
       ZipInputStream(raw.buffered()).use { zis ->
         var entry = zis.nextEntry
         while (entry != null) {
@@ -618,6 +646,13 @@ class ComicReaderEngine(private val context: Context) {
       .drop(MAX_CACHED_ARCHIVES)
       .forEach { it.deleteRecursively() }
   }
+
+  private fun openUriInputStream(uri: Uri): InputStream? =
+    if (uri.scheme.equals("file", ignoreCase = true)) {
+      uri.path?.let { File(it).takeIf { f -> f.exists() && f.isFile }?.inputStream() }
+    } else {
+      context.contentResolver.openInputStream(uri)
+    }
 
   private fun cacheDirFor(key: String): File = File(readerCacheRoot, sha1Hex(key))
 

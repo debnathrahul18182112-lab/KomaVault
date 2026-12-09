@@ -16,6 +16,7 @@ import com.example.data.repository.KomaVaultRepository
 import com.example.data.service.AdShieldEngine
 import com.example.data.service.AppUpdateInfo
 import com.example.data.service.GoogleAccountSyncHelper
+import com.example.data.service.KomaTlHandoffPayload
 import com.example.data.service.UpdateDownloadState
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -107,6 +108,9 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
 
   private val _installApkEvents = MutableSharedFlow<File>(extraBufferCapacity = 2)
   val installApkEvents: SharedFlow<File> = _installApkEvents.asSharedFlow()
+
+  private val _sendToKomaTlEvents = MutableSharedFlow<KomaTlHandoffPayload>(extraBufferCapacity = 2)
+  val sendToKomaTlEvents: SharedFlow<KomaTlHandoffPayload> = _sendToKomaTlEvents.asSharedFlow()
 
   private var updateDownloadJob: Job? = null
 
@@ -239,6 +243,49 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
         }
       }
     }
+  }
+
+  fun importIncomingArchiveAndOpen(
+    uri: Uri,
+    titleHint: String?,
+    isFromKomaTl: Boolean,
+  ) {
+    viewModelScope.launch {
+      _isImporting.value = true
+      val comic = runCatching {
+        repository.importIncomingArchive(
+          uri = uri,
+          titleHint = titleHint,
+          isFromKomaTl = isFromKomaTl,
+        )
+      }.getOrNull()
+      _isImporting.value = false
+      if (comic == null) {
+        _snackbars.tryEmit("Could not import incoming archive file")
+      } else {
+        if (isFromKomaTl) {
+          _snackbars.tryEmit("Imported translated chapter: ${comic.title}")
+        }
+        openLocalComic(comic)
+      }
+    }
+  }
+
+  fun sendComicToKomaTl(comic: LocalComicEntity) {
+    viewModelScope.launch {
+      _snackbars.tryEmit("Preparing \"${comic.title}\" for KomaTL…")
+      val result = repository.prepareChapterForKomaTl(comic)
+      result.fold(
+        onSuccess = { payload -> _sendToKomaTlEvents.tryEmit(payload) },
+        onFailure = { err ->
+          _snackbars.tryEmit(err.message ?: "Could not prepare chapter for KomaTL")
+        },
+      )
+    }
+  }
+
+  fun showSnackbar(message: String) {
+    _snackbars.tryEmit(message)
   }
 
   fun openLocalComic(comic: LocalComicEntity) {

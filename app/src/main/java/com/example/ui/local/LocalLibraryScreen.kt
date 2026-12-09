@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +73,7 @@ import com.example.data.local.LocalComicEntity
 import com.example.data.reader.NaturalOrderComparator
 import com.example.ui.theme.Amber400
 import com.example.ui.theme.Blue500
+import com.example.ui.theme.Emerald400
 import com.example.ui.theme.Emerald500
 import com.example.ui.theme.Indigo400
 import com.example.ui.theme.Indigo600
@@ -105,6 +107,7 @@ fun LocalLibraryScreen(
   onImportFolderClick: () -> Unit,
   onImportFilesClick: () -> Unit,
   onOpenComic: (LocalComicEntity) -> Unit,
+  onTranslateInKomaTl: (LocalComicEntity) -> Unit,
   onDeleteComic: (LocalComicEntity) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -392,6 +395,7 @@ fun LocalLibraryScreen(
           LocalComicGridCard(
             comic = comic,
             onClick = { onOpenComic(comic) },
+            onTranslateInKomaTl = { onTranslateInKomaTl(comic) },
             onDelete = { onDeleteComic(comic) },
           )
         }
@@ -467,6 +471,7 @@ private fun ContinueReadingCard(
 private fun LocalComicGridCard(
   comic: LocalComicEntity,
   onClick: () -> Unit,
+  onTranslateInKomaTl: () -> Unit,
   onDelete: () -> Unit,
 ) {
   var menuOpen by remember { mutableStateOf(false) }
@@ -519,6 +524,15 @@ private fun LocalComicGridCard(
             onDismissRequest = { menuOpen = false },
             containerColor = Surface900,
           ) {
+            DropdownMenuItem(
+              text = { Text(stringResource(R.string.action_translate_in_komatl), color = Emerald400) },
+              leadingIcon = { Icon(Icons.Filled.Translate, null, tint = Emerald400) },
+              onClick = {
+                menuOpen = false
+                onTranslateInKomaTl()
+              },
+              modifier = Modifier.testTag("local_comic_translate_komatl_${comic.id}"),
+            )
             DropdownMenuItem(
               text = { Text("Remove from library", color = Red400) },
               leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Red400) },

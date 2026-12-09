@@ -14,11 +14,14 @@ import com.example.data.service.GistSyncService
 import com.example.data.service.GitHubAssetDto
 import com.example.data.service.GitHubReleaseDto
 import com.example.data.service.GithubUpdaterService
+import com.example.data.service.KomaTlBridge
 import com.example.data.service.KomaVaultBackupPayload
 import com.example.data.service.RemoteManifestDto
 import com.example.data.service.UpdateDownloadState
+import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -316,5 +319,56 @@ class KomaVaultCoreTest {
       totalBytes = 30_303_846L,
     )
     assertEquals(46, state.percent)
+  }
+
+  @Test
+  fun `shared gist merge preserves komatl keys non-destructively alongside komavault payload`() {
+    val sync = GistSyncService()
+    val existingGistJson = """
+      {
+        "schemaVersion": 1,
+        "savedSites": [],
+        "komatl_settings": { "model": "gemini-2.5-flash", "sfx": true },
+        "komatl_glossary": [ { "src": "魔王", "dst": "Demon Lord" } ],
+        "komatl_last_sync": 1730000000000
+      }
+    """.trimIndent()
+
+    val payload = KomaVaultBackupPayload(
+      savedSites = listOf(
+        SavedSiteEntity(name = "MangaDex", url = "https://mangadex.org", category = "Manga", isPinned = true)
+      )
+    )
+
+    val mergedJson = sync.mergePreservingKomaTlKeys(existingGistJson, payload)
+    val mergedObj = JsonParser.parseString(mergedJson).asJsonObject
+
+    assertTrue(mergedObj.has("komatl_settings"))
+    assertTrue(mergedObj.has("komatl_glossary"))
+    assertTrue(mergedObj.has("komatl_last_sync"))
+    assertEquals(
+      "gemini-2.5-flash",
+      mergedObj.getAsJsonObject("komatl_settings").get("model").asString,
+    )
+    assertEquals(
+      "Demon Lord",
+      mergedObj.getAsJsonArray("komatl_glossary").get(0).asJsonObject.get("dst").asString,
+    )
+
+    val parsed = sync.deserializeBackup(mergedJson).getOrThrow()
+    assertEquals(1, parsed.savedSites.size)
+    assertEquals("MangaDex", parsed.savedSites.first().name)
+  }
+
+  @Test
+  fun `komatl bridge produces deterministic deduplicated filenames for translated chapters`() {
+    val first = KomaTlBridge.buildDeterministicTranslatedFilename("Berserk Ch. 001 [EN]")
+    val repeat = KomaTlBridge.buildDeterministicTranslatedFilename("berserk ch. 001 [en]")
+    val different = KomaTlBridge.buildDeterministicTranslatedFilename("Berserk Ch. 002 [EN]")
+
+    assertTrue(first.startsWith("komatl_"))
+    assertTrue(first.endsWith(".cbz"))
+    assertEquals(first, repeat)
+    assertNotEquals(first, different)
   }
 }

@@ -2,8 +2,10 @@ package com.example
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
+import androidx.core.content.IntentCompat
 import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
@@ -40,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.service.AdShieldEngine
 import com.example.data.service.GithubUpdaterService
+import com.example.data.service.KomaTlBridge
 import com.example.ui.ActiveReader
 import com.example.ui.KomaTab
 import com.example.ui.KomaVaultViewModel
@@ -100,13 +104,45 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun handleIncomingIntent(intent: Intent?) {
-    if (intent?.action != Intent.ACTION_VIEW) return
-    val uri = intent.data ?: return
-    runCatching {
-      contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val action = intent?.action ?: return
+    if (action != Intent.ACTION_VIEW && action != Intent.ACTION_SEND) return
+
+    val uri: Uri = when (action) {
+      Intent.ACTION_SEND -> {
+        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+          ?: intent.data
+          ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+      }
+      else -> {
+        intent.data
+          ?: IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+          ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+      }
+    } ?: return
+
+    val titleHint = intent.getStringExtra(KomaTlBridge.EXTRA_CHAPTER_TITLE)
+      ?: intent.getStringExtra(Intent.EXTRA_TITLE)
+      ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+
+    val isFromKomaTl = KomaTlBridge.isKomaTlOrTemporaryUri(
+      uri = uri,
+      action = action,
+      referrerPackage = referrer?.host,
+      titleExtra = titleHint,
+    )
+
+    if (!isFromKomaTl) {
+      runCatching {
+        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
     }
+
     viewModel.selectTab(KomaTab.LOCAL)
-    viewModel.importFiles(listOf(uri), openFirstImmediately = true)
+    viewModel.importIncomingArchiveAndOpen(
+      uri = uri,
+      titleHint = titleHint,
+      isFromKomaTl = isFromKomaTl,
+    )
   }
 }
 
@@ -211,6 +247,18 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
     }
   }
 
+  LaunchedEffect(Unit) {
+    viewModel.sendToKomaTlEvents.collect { payload ->
+      try {
+        KomaTlBridge.launchKomaTlImport(context, payload)
+      } catch (_: ActivityNotFoundException) {
+        snackbarHostState.showSnackbar(context.getString(R.string.komatl_not_installed))
+      } catch (e: Exception) {
+        snackbarHostState.showSnackbar(e.message ?: context.getString(R.string.komatl_not_installed))
+      }
+    }
+  }
+
   // Scoped-storage SAF launchers
   val folderPickerLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.OpenDocumentTree()
@@ -304,6 +352,7 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
             onProgressChanged = { page, total, mode ->
               viewModel.updateComicProgress(session.comic.id, page, total, mode)
             },
+            onTranslateInKomaTl = { comic -> viewModel.sendComicToKomaTl(comic) },
             onClose = { viewModel.closeActiveReader() },
           )
         }
@@ -384,6 +433,7 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
                       )
                     },
                     onOpenComic = { viewModel.openLocalComic(it) },
+                    onTranslateInKomaTl = { viewModel.sendComicToKomaTl(it) },
                     onDeleteComic = { viewModel.deleteLocalComic(it) },
                   )
 
@@ -440,6 +490,16 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
           }
         }
       }
+    }
+
+    if (activeReader !is ActiveReader.None) {
+      SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+          .align(Alignment.BottomCenter)
+          .navigationBarsPadding()
+          .padding(horizontal = 16.dp, vertical = 20.dp),
+      )
     }
 
     // Non-crashing RAR5 / file open info dialog
