@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.9",
-  "latestVersionCode": 10,
-  "releaseNotes": "v1.0.9: Upgraded Offline Reader with razor-sharp ARGB_8888 high-resolution image decoding (up to 2560px) and 3x DPI PDF rendering (capped cleanly at 2400px with bounded LRU cache), plus smooth 1.0x–4.0x pinch/double-tap zoom, pan, and quick HUD zoom controls (- | 100% | +).",
-  "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest"
+  "latestVersion": "1.0.10",
+  "latestVersionCode": 11,
+  "releaseNotes": "- In-app APK auto-updater with live download progress bar, MB counter, cancellation, and 1-tap Android Package Installer launch (no Chrome or GitHub browser needed)\n- High-resolution ARGB_8888 Offline Reader rendering (up to 2560px images & 3x DPI PDF pages with bounded LRU cache)\n- Smooth 1.0x–4.0x pinch/double-tap zoom, pan, and quick HUD zoom controls (- | 100% | +)",
+  "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest/download/KomaVault-latest.apk"
 }

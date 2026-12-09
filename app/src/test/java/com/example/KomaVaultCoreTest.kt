@@ -16,6 +16,7 @@ import com.example.data.service.GitHubReleaseDto
 import com.example.data.service.GithubUpdaterService
 import com.example.data.service.KomaVaultBackupPayload
 import com.example.data.service.RemoteManifestDto
+import com.example.data.service.UpdateDownloadState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -290,5 +291,30 @@ class KomaVaultCoreTest {
     assertEquals("100%", ReaderZoomSpec.formatZoomPercent(1.0f))
     assertEquals("320%", ReaderZoomSpec.formatZoomPercent(3.2f))
     assertEquals("400%", ReaderZoomSpec.formatZoomPercent(5.0f))
+  }
+
+  @Test
+  fun `in-app apk updater resolves direct apk url validates github hosts and formats progress`() {
+    // HTML release page URL falls back cleanly to direct KomaVault-latest.apk link
+    assertEquals(
+      GithubUpdaterService.DIRECT_LATEST_APK_URL,
+      GithubUpdaterService.resolveDirectApkDownloadUrl(GithubUpdaterService.RELEASES_PAGE_URL),
+    )
+    assertTrue(
+      GithubUpdaterService.isTrustedGithubDownloadUrl(
+        "https://objects.githubusercontent.com/github-production-release-asset/KomaVault-v1.0.10.apk"
+      )
+    )
+    assertFalse(
+      GithubUpdaterService.isTrustedGithubDownloadUrl("https://evil.example.com/fake.apk")
+    )
+
+    // Formatted megabytes & percentage math match screenshot style ("13.3 MB / 28.9 MB", "46%")
+    assertEquals("13.3 MB", GithubUpdaterService.formatMegabytes(13_946_060L))
+    val state = UpdateDownloadState.Downloading(
+      bytesDownloaded = 13_946_060L,
+      totalBytes = 30_303_846L,
+    )
+    assertEquals(46, state.percent)
   }
 }

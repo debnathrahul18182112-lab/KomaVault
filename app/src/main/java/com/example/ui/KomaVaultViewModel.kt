@@ -16,6 +16,10 @@ import com.example.data.repository.KomaVaultRepository
 import com.example.data.service.AdShieldEngine
 import com.example.data.service.AppUpdateInfo
 import com.example.data.service.GoogleAccountSyncHelper
+import com.example.data.service.UpdateDownloadState
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -97,6 +101,14 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
 
   private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
   val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
+
+  private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
+  val updateDownloadState: StateFlow<UpdateDownloadState> = _updateDownloadState.asStateFlow()
+
+  private val _installApkEvents = MutableSharedFlow<File>(extraBufferCapacity = 2)
+  val installApkEvents: SharedFlow<File> = _installApkEvents.asSharedFlow()
+
+  private var updateDownloadJob: Job? = null
 
   private val _readerErrorDialog = MutableStateFlow<ReaderErrorDialogState?>(null)
   val readerErrorDialog: StateFlow<ReaderErrorDialogState?> = _readerErrorDialog.asStateFlow()
@@ -430,6 +442,9 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
       result.fold(
         onSuccess = { info ->
           if (info.isUpdateAvailable) {
+            if (_availableUpdate.value?.latestVersionCode != info.latestVersionCode) {
+              _updateDownloadState.value = UpdateDownloadState.Idle
+            }
             _availableUpdate.value = info
           } else if (!silent) {
             _snackbars.tryEmit("KomaVault is up to date (v${info.latestVersion})")
@@ -444,11 +459,63 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  fun startInAppUpdateDownload(updateInfo: AppUpdateInfo) {
+    if (_updateDownloadState.value is UpdateDownloadState.Downloading) return
+    updateDownloadJob?.cancel()
+    _updateDownloadState.value = UpdateDownloadState.Downloading(
+      bytesDownloaded = 0L,
+      totalBytes = updateInfo.apkSizeBytes ?: -1L,
+    )
+    updateDownloadJob = viewModelScope.launch {
+      try {
+        val result = repository.downloadUpdateApk(updateInfo) { downloaded, total ->
+          _updateDownloadState.value = UpdateDownloadState.Downloading(
+            bytesDownloaded = downloaded,
+            totalBytes = total,
+          )
+        }
+        result.fold(
+          onSuccess = { apkFile ->
+            val size = apkFile.length().coerceAtLeast(updateInfo.apkSizeBytes ?: 0L)
+            _updateDownloadState.value = UpdateDownloadState.ReadyToInstall(
+              apkFile = apkFile,
+              totalBytes = size,
+              needsInstallPermission = false,
+            )
+            _installApkEvents.tryEmit(apkFile)
+          },
+          onFailure = { err ->
+            _updateDownloadState.value = UpdateDownloadState.Error(
+              err.message ?: "Download failed. Please try again."
+            )
+          },
+        )
+      } catch (_: CancellationException) {
+        _updateDownloadState.value = UpdateDownloadState.Idle
+      }
+    }
+  }
+
+  fun cancelInAppUpdateDownload() {
+    updateDownloadJob?.cancel()
+    updateDownloadJob = null
+    _updateDownloadState.value = UpdateDownloadState.Idle
+  }
+
+  fun setInstallPermissionRequired(required: Boolean) {
+    val current = _updateDownloadState.value
+    if (current is UpdateDownloadState.ReadyToInstall) {
+      _updateDownloadState.value = current.copy(needsInstallPermission = required)
+    }
+  }
+
   fun dismissUpdateDialog() {
+    cancelInAppUpdateDownload()
     _availableUpdate.value = null
   }
 
   override fun onCleared() {
+    updateDownloadJob?.cancel()
     _offlineSession.value?.close()
     super.onCleared()
   }

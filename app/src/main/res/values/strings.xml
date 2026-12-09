@@ -101,8 +101,14 @@
     <string name="settings_check_updates">Check for Updates</string>
 
     <!-- Update Dialog -->
-    <string name="update_dialog_title">KomaVault Update Available</string>
-    <string name="update_no_uninstall">Installs directly over your current app — no uninstall needed</string>
-    <string name="update_download_github">Download Update on GitHub</string>
-    <string name="update_later">Later</string>
+    <string name="update_dialog_title">Update Available</string>
+    <string name="update_no_uninstall">Downloads &amp; installs directly in-app — no uninstall or browser needed</string>
+    <string name="update_download_github">Update Now</string>
+    <string name="update_downloading_status">Downloading update…</string>
+    <string name="update_downloading_button">Downloading…</string>
+    <string name="update_ready_status">Download complete — ready to install</string>
+    <string name="update_install_now">Install Update</string>
+    <string name="update_retry_download">Retry</string>
+    <string name="update_permission_hint">Enable "Allow from this source" for KomaVault to install updates directly in-app.</string>
+    <string name="update_later">Cancel</string>
 </resources>

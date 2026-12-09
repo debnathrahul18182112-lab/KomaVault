@@ -17,6 +17,7 @@ import com.example.data.service.GistSyncOutcome
 import com.example.data.service.GistSyncService
 import com.example.data.service.GithubUpdaterService
 import com.example.data.service.KomaVaultBackupPayload
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -283,6 +284,15 @@ class KomaVaultRepository(private val appContext: Context) {
   }
 
   suspend fun checkForAppUpdates(): Result<AppUpdateInfo> = updaterService.checkForUpdates()
+
+  suspend fun downloadUpdateApk(
+    updateInfo: AppUpdateInfo,
+    onProgress: (bytesDownloaded: Long, totalBytes: Long) -> Unit,
+  ): Result<File> = updaterService.downloadApk(
+    context = appContext,
+    updateInfo = updateInfo,
+    onProgress = onProgress,
+  )
 
   private fun normalizeDomainInput(raw: String): String? {
     val cleaned = raw.trim()

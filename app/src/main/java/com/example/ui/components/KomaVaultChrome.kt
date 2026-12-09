@@ -21,11 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -37,8 +38,10 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -52,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -66,6 +70,8 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.local.SiteCategories
 import com.example.data.service.AppUpdateInfo
+import com.example.data.service.GithubUpdaterService
+import com.example.data.service.UpdateDownloadState
 import com.example.ui.KomaTab
 import com.example.ui.theme.Amber400
 import com.example.ui.theme.Emerald400
@@ -74,6 +80,7 @@ import com.example.ui.theme.Indigo400
 import com.example.ui.theme.Indigo500
 import com.example.ui.theme.Indigo600
 import com.example.ui.theme.Pink500
+import com.example.ui.theme.Red400
 import com.example.ui.theme.Sky400
 import com.example.ui.theme.Surface700
 import com.example.ui.theme.Surface800
@@ -83,6 +90,7 @@ import com.example.ui.theme.Zinc300
 import com.example.ui.theme.Zinc400
 import com.example.ui.theme.Zinc500
 import com.example.ui.theme.Zinc800
+import java.io.File
 import java.util.Locale
 
 private data class DockItemSpec(
@@ -326,66 +334,62 @@ fun CategoryBadge(category: String, modifier: Modifier = Modifier) {
 @Composable
 fun KomaVaultUpdateDialog(
   updateInfo: AppUpdateInfo,
-  onDownloadClick: (String) -> Unit,
+  downloadState: UpdateDownloadState,
+  onStartDownload: () -> Unit,
+  onInstallApk: (File) -> Unit,
+  onCancelDownload: () -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val isDownloading = downloadState is UpdateDownloadState.Downloading
+
   Dialog(
-    onDismissRequest = onDismiss,
-    properties = DialogProperties(usePlatformDefaultWidth = false),
+    onDismissRequest = {
+      if (!isDownloading) onDismiss()
+    },
+    properties = DialogProperties(
+      usePlatformDefaultWidth = false,
+      dismissOnBackPress = !isDownloading,
+      dismissOnClickOutside = !isDownloading,
+    ),
   ) {
     Surface(
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 20.dp)
         .testTag("komavault_update_dialog"),
-      shape = MaterialTheme.shapes.extraLarge,
+      shape = RoundedCornerShape(28.dp),
       color = Surface800,
       border = BorderStroke(1.dp, Zinc800),
     ) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(22.dp),
+          .padding(24.dp),
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          Box(
-            modifier = Modifier
-              .size(44.dp)
-              .clip(CircleShape)
-              .background(Indigo500.copy(alpha = 0.2f)),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(
-              imageVector = Icons.Filled.SystemUpdate,
-              contentDescription = stringResource(R.string.update_dialog_title),
-              tint = Indigo400,
-            )
-          }
-          Column {
-            Text(
-              text = stringResource(R.string.update_dialog_title),
-              style = MaterialTheme.typography.titleLarge,
-              color = Zinc100,
-            )
-            Text(
-              text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) → v${updateInfo.latestVersion} (${updateInfo.latestVersionCode})",
-              style = MaterialTheme.typography.labelMedium,
-              color = Sky400,
-            )
-          }
-        }
+        // Header: Title + version transition
+        Text(
+          text = stringResource(R.string.update_dialog_title),
+          style = MaterialTheme.typography.headlineSmall,
+          fontWeight = FontWeight.SemiBold,
+          color = Zinc100,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = "v${BuildConfig.VERSION_NAME}  →  v${updateInfo.latestVersion}",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Medium,
+          color = Emerald400,
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        // Scrollable Release Notes
         Surface(
           modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp, max = 180.dp),
-          color = Surface900,
-          shape = MaterialTheme.shapes.medium,
+            .heightIn(min = 64.dp, max = 250.dp),
+          color = Surface900.copy(alpha = 0.72f),
+          shape = RoundedCornerShape(16.dp),
           border = BorderStroke(1.dp, Zinc800),
         ) {
           Column(
@@ -401,63 +405,313 @@ fun KomaVaultUpdateDialog(
           }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        Surface(
-          modifier = Modifier.fillMaxWidth(),
-          color = Emerald500.copy(alpha = 0.14f),
-          shape = MaterialTheme.shapes.medium,
-          border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.35f)),
-        ) {
-          Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.VerifiedUser,
-              contentDescription = null,
-              tint = Emerald400,
-              modifier = Modifier.size(18.dp),
-            )
+        // State-aware In-App Download Progress / Ready / Error section
+        when (downloadState) {
+          UpdateDownloadState.Idle -> {
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              color = Emerald500.copy(alpha = 0.12f),
+              shape = RoundedCornerShape(14.dp),
+              border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.30f)),
+            ) {
+              Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.VerifiedUser,
+                  contentDescription = null,
+                  tint = Emerald400,
+                  modifier = Modifier.size(18.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = stringResource(R.string.update_no_uninstall),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Emerald400,
+                  )
+                  val sizeBytes = updateInfo.apkSizeBytes
+                  if (sizeBytes != null && sizeBytes > 0L) {
+                    Text(
+                      text = "Package size: ${GithubUpdaterService.formatMegabytes(sizeBytes)}",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = Zinc400,
+                    )
+                  }
+                }
+              }
+            }
+          }
+
+          is UpdateDownloadState.Downloading -> {
+            val fraction = downloadState.progressFraction
+            val percent = downloadState.percent
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = stringResource(R.string.update_downloading_status),
+                style = MaterialTheme.typography.labelLarge,
+                color = Emerald400,
+              )
+              if (percent != null) {
+                Text(
+                  text = "$percent%",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.SemiBold,
+                  color = Zinc100,
+                  modifier = Modifier.testTag("update_download_percent"),
+                )
+              }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (fraction != null) {
+              LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(7.dp)
+                  .clip(RoundedCornerShape(999.dp))
+                  .testTag("update_download_progress_bar"),
+                color = Emerald400,
+                trackColor = Surface700,
+                strokeCap = StrokeCap.Round,
+              )
+            } else {
+              LinearProgressIndicator(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(7.dp)
+                  .clip(RoundedCornerShape(999.dp))
+                  .testTag("update_download_progress_bar"),
+                color = Emerald400,
+                trackColor = Surface700,
+                strokeCap = StrokeCap.Round,
+              )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val sizeProgressText = if (downloadState.totalBytes > 0L) {
+              "${GithubUpdaterService.formatMegabytes(downloadState.bytesDownloaded)} / ${GithubUpdaterService.formatMegabytes(downloadState.totalBytes)}"
+            } else {
+              "${GithubUpdaterService.formatMegabytes(downloadState.bytesDownloaded)} downloaded"
+            }
             Text(
-              text = stringResource(R.string.update_no_uninstall),
-              style = MaterialTheme.typography.bodySmall,
-              color = Emerald400,
+              text = sizeProgressText,
+              style = MaterialTheme.typography.labelMedium,
+              color = Zinc400,
+              modifier = Modifier.testTag("update_download_size_text"),
             )
+          }
+
+          is UpdateDownloadState.ReadyToInstall -> {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = stringResource(R.string.update_ready_status),
+                style = MaterialTheme.typography.labelLarge,
+                color = Emerald400,
+              )
+              Text(
+                text = "100%",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Zinc100,
+              )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            LinearProgressIndicator(
+              progress = { 1f },
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(7.dp)
+                .clip(RoundedCornerShape(999.dp)),
+              color = Emerald400,
+              trackColor = Surface700,
+              strokeCap = StrokeCap.Round,
+            )
+
+            if (downloadState.totalBytes > 0L) {
+              Spacer(modifier = Modifier.height(8.dp))
+              val formattedSize = GithubUpdaterService.formatMegabytes(downloadState.totalBytes)
+              Text(
+                text = "$formattedSize / $formattedSize",
+                style = MaterialTheme.typography.labelMedium,
+                color = Zinc400,
+              )
+            }
+
+            if (downloadState.needsInstallPermission) {
+              Spacer(modifier = Modifier.height(10.dp))
+              Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Amber400.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Amber400.copy(alpha = 0.35f)),
+              ) {
+                Text(
+                  text = stringResource(R.string.update_permission_hint),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = Amber400,
+                  modifier = Modifier.padding(10.dp),
+                )
+              }
+            }
+          }
+
+          is UpdateDownloadState.Error -> {
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              color = Red400.copy(alpha = 0.14f),
+              shape = RoundedCornerShape(14.dp),
+              border = BorderStroke(1.dp, Red400.copy(alpha = 0.35f)),
+            ) {
+              Text(
+                text = downloadState.message,
+                style = MaterialTheme.typography.bodySmall,
+                color = Red400,
+                modifier = Modifier.padding(12.dp),
+              )
+            }
           }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        Button(
-          onClick = { onDownloadClick(updateInfo.downloadUrl) },
-          modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .testTag("update_download_github_button"),
-          colors = ButtonDefaults.buttonColors(containerColor = Indigo600, contentColor = Zinc100),
-          shape = MaterialTheme.shapes.medium,
+        // Action Row: Cancel + Primary Action Button
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.End,
         ) {
-          Text(text = stringResource(R.string.update_download_github))
-          Spacer(modifier = Modifier.width(8.dp))
-          Icon(
-            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-          )
-        }
+          TextButton(
+            onClick = {
+              if (isDownloading) {
+                onCancelDownload()
+              } else {
+                onDismiss()
+              }
+            },
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .testTag("update_dismiss_button"),
+          ) {
+            Text(
+              text = stringResource(R.string.update_later),
+              color = Emerald400,
+              fontWeight = FontWeight.Medium,
+            )
+          }
 
-        Spacer(modifier = Modifier.height(4.dp))
+          Spacer(modifier = Modifier.width(12.dp))
 
-        TextButton(
-          onClick = onDismiss,
-          modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .testTag("update_dismiss_button"),
-        ) {
-          Text(text = stringResource(R.string.update_later), color = Zinc400)
+          when (downloadState) {
+            UpdateDownloadState.Idle -> {
+              Button(
+                onClick = onStartDownload,
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = Indigo600,
+                  contentColor = Zinc100,
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .testTag("update_download_github_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Download,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(text = stringResource(R.string.update_download_github))
+              }
+            }
+
+            is UpdateDownloadState.Downloading -> {
+              Button(
+                onClick = {},
+                enabled = false,
+                colors = ButtonDefaults.buttonColors(
+                  disabledContainerColor = Surface700,
+                  disabledContentColor = Zinc300,
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .testTag("update_downloading_button"),
+              ) {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(16.dp),
+                  strokeWidth = 2.dp,
+                  color = Emerald400,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(text = stringResource(R.string.update_downloading_button))
+              }
+            }
+
+            is UpdateDownloadState.ReadyToInstall -> {
+              Button(
+                onClick = { onInstallApk(downloadState.apkFile) },
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = Emerald500,
+                  contentColor = Surface900,
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .testTag("update_install_now_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.SystemUpdate,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                  text = stringResource(R.string.update_install_now),
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
+            }
+
+            is UpdateDownloadState.Error -> {
+              Button(
+                onClick = onStartDownload,
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = Indigo600,
+                  contentColor = Zinc100,
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .testTag("update_retry_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Refresh,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(text = stringResource(R.string.update_retry_download))
+              }
+            }
+          }
         }
       }
     }

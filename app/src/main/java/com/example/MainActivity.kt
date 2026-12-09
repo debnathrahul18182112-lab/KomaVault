@@ -2,9 +2,9 @@ package com.example
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -133,7 +133,10 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
   val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
   val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
   val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
+  val updateDownloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
   val readerErrorDialog by viewModel.readerErrorDialog.collectAsStateWithLifecycle()
+
+  var pendingInstallApk by remember { mutableStateOf<File?>(null) }
 
   val bookmarkedUrlSet = remember(bookmarkedHistory) {
     bookmarkedHistory.map { it.url }.toHashSet()
@@ -143,9 +146,68 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
   }
   val pinnedSites = remember(savedSites) { savedSites.filter { it.isPinned } }
 
+  fun launchApkInstaller(apkFile: File) {
+    try {
+      val installIntent = GithubUpdaterService.buildInstallApkIntent(context, apkFile)
+      context.startActivity(installIntent)
+    } catch (_: ActivityNotFoundException) {
+      scope.launch {
+        snackbarHostState.showSnackbar("No Android Package Installer found on this device")
+      }
+    } catch (e: Exception) {
+      scope.launch {
+        snackbarHostState.showSnackbar(e.message ?: "Could not launch update installer")
+      }
+    }
+  }
+
+  val installPermissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.StartActivityForResult()
+  ) {
+    val apk = pendingInstallApk
+    if (context.packageManager.canRequestPackageInstalls()) {
+      viewModel.setInstallPermissionRequired(false)
+      if (apk != null && apk.exists()) {
+        pendingInstallApk = null
+        launchApkInstaller(apk)
+      }
+    } else {
+      viewModel.setInstallPermissionRequired(true)
+    }
+  }
+
+  fun requestInstallApk(apkFile: File) {
+    if (!apkFile.exists()) {
+      scope.launch { snackbarHostState.showSnackbar("Downloaded APK not found — please tap Retry") }
+      return
+    }
+    if (context.packageManager.canRequestPackageInstalls()) {
+      viewModel.setInstallPermissionRequired(false)
+      launchApkInstaller(apkFile)
+    } else {
+      pendingInstallApk = apkFile
+      viewModel.setInstallPermissionRequired(true)
+      try {
+        installPermissionLauncher.launch(
+          GithubUpdaterService.buildInstallPermissionSettingsIntent(context)
+        )
+      } catch (_: ActivityNotFoundException) {
+        scope.launch {
+          snackbarHostState.showSnackbar("Enable 'Install unknown apps' for KomaVault in Android Settings")
+        }
+      }
+    }
+  }
+
   LaunchedEffect(Unit) {
     viewModel.snackbars.collect { msg ->
       snackbarHostState.showSnackbar(msg)
+    }
+  }
+
+  LaunchedEffect(Unit) {
+    viewModel.installApkEvents.collect { apkFile ->
+      requestInstallApk(apkFile)
     }
   }
 
@@ -395,23 +457,14 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
       )
     }
 
-    // Global GitHub Release Auto-Updater Dialog
+    // Global In-App GitHub Release Auto-Updater Dialog (Direct APK Download + Install)
     availableUpdate?.let { update ->
       KomaVaultUpdateDialog(
         updateInfo = update,
-        onDownloadClick = { url ->
-          if (GithubUpdaterService.isSafeHttpsUrl(url)) {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            try {
-              context.startActivity(intent)
-            } catch (_: ActivityNotFoundException) {
-              scope.launch { snackbarHostState.showSnackbar("No browser app available to open GitHub") }
-            }
-          }
-          viewModel.dismissUpdateDialog()
-        },
+        downloadState = updateDownloadState,
+        onStartDownload = { viewModel.startInAppUpdateDownload(update) },
+        onInstallApk = { apkFile -> requestInstallApk(apkFile) },
+        onCancelDownload = { viewModel.cancelInAppUpdateDownload() },
         onDismiss = { viewModel.dismissUpdateDialog() },
       )
     }
