@@ -71,6 +71,10 @@
     <string name="offline_auto_crop_borders">Auto Crop Borders</string>
     <string name="offline_dual_page_landscape">Dual-Page in Landscape</string>
     <string name="offline_offset_cover_page">Offset Cover Page</string>
+    <string name="offline_zoom_label">Zoom</string>
+    <string name="offline_zoom_out">Zoom out</string>
+    <string name="offline_zoom_in">Zoom in</string>
+    <string name="offline_zoom_reset">Reset zoom to 100%</string>
     <string name="offline_rar5_title">Unsupported CBR Archive</string>
 
     <!-- Histories & Saved -->

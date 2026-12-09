@@ -54,15 +54,19 @@ class ComicReaderSession(
   val pageCount: Int get() = pages.size
 
   /**
-   * Lazily renders a PDF page into the managed cache directory on Dispatchers.IO.
+   * Lazily renders a PDF page at crisp 2.5x–3.0x DPI scale (capped cleanly at 2400px max width)
+   * onto a white ARGB_8888 bitmap on Dispatchers.IO.
    */
-  suspend fun renderPdfPageToFile(pageIndex: Int, maxWidthPx: Int = 1440): File? =
+  suspend fun renderPdfPageToFile(
+    pageIndex: Int,
+    maxWidthPx: Int = ReaderImagePipeline.PDF_MAX_WIDTH_PX,
+  ): File? =
     withContext(Dispatchers.IO) {
       val renderer = pdfRenderer ?: return@withContext null
       val dir = pdfCacheDir ?: return@withContext null
       if (pageIndex < 0 || pageIndex >= renderer.pageCount) return@withContext null
 
-      val targetFile = File(dir, "pdf_page_${String.format(Locale.US, "%05d", pageIndex)}.jpg")
+      val targetFile = File(dir, "pdf_hd_page_${String.format(Locale.US, "%05d", pageIndex)}.jpg")
       if (targetFile.exists() && targetFile.length() > 0L) {
         return@withContext targetFile
       }
@@ -73,16 +77,24 @@ class ComicReaderSession(
         }
         runCatching {
           renderer.openPage(pageIndex).use { page ->
-            val scale = (maxWidthPx.toFloat() / page.width.coerceAtLeast(1)).coerceIn(1f, 2.5f)
-            val width = (page.width * scale).toInt().coerceIn(320, 2200)
-            val height = (page.height * scale).toInt().coerceIn(320, 4000)
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val renderSize = ReaderImagePipeline.computePdfRenderSize(
+              pageWidth = page.width,
+              pageHeight = page.height,
+              targetDpiScale = ReaderImagePipeline.PDF_TARGET_DPI_SCALE,
+              maxWidthPx = maxWidthPx,
+              maxHeightPx = ReaderImagePipeline.PDF_MAX_HEIGHT_PX,
+            )
+            val bitmap = Bitmap.createBitmap(
+              renderSize.width,
+              renderSize.height,
+              Bitmap.Config.ARGB_8888,
+            )
             try {
               val canvas = Canvas(bitmap)
               canvas.drawColor(Color.WHITE)
               page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
               FileOutputStream(targetFile).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
               }
             } finally {
               bitmap.recycle()

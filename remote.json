@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.8",
-  "latestVersionCode": 9,
-  "releaseNotes": "v1.0.8: Added live Auto Crop Borders for offline CBZ/CBR/PDF pages, Landscape Dual-Page Spread Mode (RTL/LTR pairing with automatic wide-spread detection and optional Offset Cover Page), plus the 19-site Available readers catalog.",
+  "latestVersion": "1.0.9",
+  "latestVersionCode": 10,
+  "releaseNotes": "v1.0.9: Upgraded Offline Reader with razor-sharp ARGB_8888 high-resolution image decoding (up to 2560px) and 3x DPI PDF rendering (capped cleanly at 2400px with bounded LRU cache), plus smooth 1.0x–4.0x pinch/double-tap zoom, pan, and quick HUD zoom controls (- | 100% | +).",
   "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest"
 }

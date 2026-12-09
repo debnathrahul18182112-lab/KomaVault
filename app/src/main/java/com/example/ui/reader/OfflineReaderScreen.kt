@@ -4,6 +4,8 @@ import android.app.Activity
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -11,10 +13,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -42,10 +45,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,27 +72,32 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.example.R
-import com.example.data.reader.AutoCropBordersTransformation
 import com.example.data.reader.ComicPageSource
 import com.example.data.reader.ComicReaderSession
 import com.example.data.reader.ImageCropUtil
+import com.example.data.reader.ReaderImagePipeline
 import com.example.data.reader.ReaderSpread
+import com.example.data.reader.ReaderZoomSpec
 import com.example.data.reader.SpreadLayoutPlanner
 import com.example.ui.theme.Blue500
 import com.example.ui.theme.Emerald400
@@ -100,6 +111,7 @@ import com.example.ui.theme.Zinc400
 import com.example.ui.theme.Zinc800
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
@@ -139,12 +151,101 @@ fun OfflineReaderScreen(
   var autoScrollSpeed by remember { mutableFloatStateOf(4f) }
   var brightnessOverride by remember { mutableFloatStateOf(-1f) } // -1 = system default
 
+  var zoomScale by remember(session.comic.id) { mutableFloatStateOf(ReaderZoomSpec.MIN_ZOOM) }
+  var panOffset by remember(session.comic.id) { mutableStateOf(Offset.Zero) }
+  var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+  var zoomAnimationJob by remember { mutableStateOf<Job?>(null) }
+
   var widePageIndices by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
   var hasScannedWidePages by remember(session) { mutableStateOf(false) }
 
   val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentPage)
 
+  fun cancelZoomAnimation() {
+    zoomAnimationJob?.cancel()
+    zoomAnimationJob = null
+  }
+
+  fun clampPanForScale(offset: Offset, scale: Float, container: IntSize): Offset {
+    if (scale <= ReaderZoomSpec.ZOOMED_THRESHOLD) return Offset.Zero
+    val maxPanX = ((container.width * (scale - 1f)) / 2f).coerceAtLeast(0f)
+    val maxPanY = ((container.height * (scale - 1f)) / 2f).coerceAtLeast(0f)
+    return Offset(
+      x = offset.x.coerceIn(-maxPanX, maxPanX),
+      y = offset.y.coerceIn(-maxPanY, maxPanY),
+    )
+  }
+
+  fun resetZoomImmediate() {
+    cancelZoomAnimation()
+    zoomScale = ReaderZoomSpec.MIN_ZOOM
+    panOffset = Offset.Zero
+  }
+
+  fun animateZoomTo(targetScale: Float, targetOffset: Offset = Offset.Zero) {
+    cancelZoomAnimation()
+    val clampedScale = targetScale.coerceIn(ReaderZoomSpec.MIN_ZOOM, ReaderZoomSpec.MAX_ZOOM)
+    val startScale = zoomScale
+    val startOffset = panOffset
+    val endOffset = if (clampedScale <= ReaderZoomSpec.ZOOMED_THRESHOLD) {
+      Offset.Zero
+    } else {
+      clampPanForScale(targetOffset, clampedScale, viewportSize)
+    }
+    zoomAnimationJob = scope.launch {
+      animate(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 180),
+      ) { progress, _ ->
+        zoomScale = startScale + (clampedScale - startScale) * progress
+        panOffset = Offset(
+          x = startOffset.x + (endOffset.x - startOffset.x) * progress,
+          y = startOffset.y + (endOffset.y - startOffset.y) * progress,
+        )
+      }
+      zoomScale = clampedScale
+      panOffset = endOffset
+    }
+  }
+
+  fun handleDoubleTapZoom(tapOffset: Offset, container: IntSize, isWebtoon: Boolean) {
+    val nextScale = ReaderZoomSpec.nextDoubleTapScale(zoomScale)
+    if (nextScale <= ReaderZoomSpec.ZOOMED_THRESHOLD) {
+      animateZoomTo(ReaderZoomSpec.MIN_ZOOM, Offset.Zero)
+      return
+    }
+    val center = Offset(container.width / 2f, container.height / 2f)
+    val scaleFactor = nextScale / zoomScale.coerceAtLeast(ReaderZoomSpec.MIN_ZOOM)
+    val focalFromCenter = tapOffset - center
+    val rawOffset = (panOffset - focalFromCenter) * scaleFactor + focalFromCenter
+    val targetOffset = if (isWebtoon) {
+      Offset(x = rawOffset.x, y = 0f)
+    } else {
+      rawOffset
+    }
+    animateZoomTo(nextScale, targetOffset)
+  }
+
+  fun stepZoomHud(targetScale: Float) {
+    val clamped = targetScale.coerceIn(ReaderZoomSpec.MIN_ZOOM, ReaderZoomSpec.MAX_ZOOM)
+    if (clamped <= ReaderZoomSpec.ZOOMED_THRESHOLD) {
+      animateZoomTo(ReaderZoomSpec.MIN_ZOOM, Offset.Zero)
+    } else {
+      val ratio = clamped / zoomScale.coerceAtLeast(ReaderZoomSpec.MIN_ZOOM)
+      val adjustedOffset = Offset(panOffset.x * ratio, panOffset.y * ratio)
+      animateZoomTo(clamped, adjustedOffset)
+    }
+  }
+
   BackHandler { onClose() }
+
+  // Release high-res LRU bitmaps cleanly when closing the Offline Reader
+  DisposableEffect(session) {
+    onDispose {
+      ReaderImagePipeline.clearMemoryCache()
+    }
+  }
 
   // Keep Screen On & Window Brightness Override lifecycle
   DisposableEffect(keepScreenOn, brightnessOverride) {
@@ -175,7 +276,8 @@ fun OfflineReaderScreen(
   BoxWithConstraints(
     modifier = modifier
       .fillMaxSize()
-      .background(Surface950),
+      .background(Surface950)
+      .onSizeChanged { viewportSize = it },
   ) {
     val isLandscape = maxWidth > maxHeight
     val dualPageActive = readingMode != "WEBTOON" && isLandscape && dualPageInLandscape
@@ -250,9 +352,17 @@ fun OfflineReaderScreen(
       }
     }
 
-    // Sync position when switching modes
+    // Reset zoom cleanly to 1.0x when changing pages in Paged mode (RTL / LTR)
+    LaunchedEffect(pagerState.currentPage, readingMode) {
+      if (readingMode != "WEBTOON") {
+        resetZoomImmediate()
+      }
+    }
+
+    // Sync position and reset zoom cleanly when switching reading modes
     LaunchedEffect(readingMode) {
       autoScrollActive = false
+      resetZoomImmediate()
       if (readingMode == "WEBTOON") {
         listState.scrollToItem(currentPage)
       } else {
@@ -317,61 +427,136 @@ fun OfflineReaderScreen(
       null
     }
 
-    if (readingMode == "WEBTOON") {
-      // Gapless vertical long-strip Webtoon mode with pinch/double-tap zoom
-      var zoomScale by remember { mutableFloatStateOf(1f) }
-      var panOffset by remember { mutableStateOf(Offset.Zero) }
+    val isZoomed = zoomScale > ReaderZoomSpec.ZOOMED_THRESHOLD
+    val liveScale by rememberUpdatedState(zoomScale)
+    val liveOffset by rememberUpdatedState(panOffset)
 
-      LazyColumn(
-        state = listState,
+    if (readingMode == "WEBTOON") {
+      // Gapless vertical long-strip Webtoon mode with full 1.0x-4.0x pinch, double-tap, and conflict-free pan/scroll
+      Box(
         modifier = Modifier
           .fillMaxSize()
-          .pointerInput(Unit) {
-            detectTapGestures(
-              onDoubleTap = {
-                if (zoomScale > 1.1f) {
-                  zoomScale = 1f
-                  panOffset = Offset.Zero
-                } else {
-                  zoomScale = 2.2f
+          .pointerInput(session.comic.id) {
+            awaitEachGesture {
+              awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+              var pastTouchSlop = false
+              var totalPan = Offset.Zero
+              val touchSlop = viewConfiguration.touchSlop
+              var didTransform = false
+
+              do {
+                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                val pressedCount = event.changes.count { it.pressed }
+                val currentScale = liveScale
+
+                if (pressedCount >= 2) {
+                  pastTouchSlop = true
+                  didTransform = true
+                  cancelZoomAnimation()
+                  val zoomChange = event.calculateZoom()
+                  val panChange = event.calculatePan()
+                  val centroid = event.calculateCentroid(useCurrent = false)
+                  val nextScale = (currentScale * zoomChange).coerceIn(
+                    ReaderZoomSpec.MIN_ZOOM,
+                    ReaderZoomSpec.MAX_ZOOM,
+                  )
+                  val scaleFactor = nextScale / currentScale.coerceAtLeast(ReaderZoomSpec.MIN_ZOOM)
+                  val centerX = size.width / 2f
+                  val focalX = if (centroid != Offset.Unspecified) centroid.x - centerX else 0f
+                  val rawX = (liveOffset.x - focalX) * scaleFactor + focalX + panChange.x
+                  val maxPanX = ((size.width * (nextScale - 1f)) / 2f).coerceAtLeast(0f)
+                  val maxPanY = ((size.height * (nextScale - 1f)) / 2f).coerceAtLeast(0f)
+                  zoomScale = nextScale
+                  panOffset = if (nextScale > ReaderZoomSpec.ZOOMED_THRESHOLD) {
+                    Offset(
+                      x = rawX.coerceIn(-maxPanX, maxPanX),
+                      y = liveOffset.y.coerceIn(-maxPanY, maxPanY),
+                    )
+                  } else {
+                    Offset.Zero
+                  }
+                  if (panChange.y != 0f) {
+                    listState.dispatchRawDelta(-panChange.y / nextScale)
+                  }
+                  event.changes.forEach { if (it.pressed) it.consume() }
+                } else if (pressedCount == 1 && currentScale > ReaderZoomSpec.ZOOMED_THRESHOLD) {
+                  val panChange = event.calculatePan()
+                  if (!pastTouchSlop) {
+                    totalPan += panChange
+                    if (totalPan.getDistance() > touchSlop) {
+                      pastTouchSlop = true
+                    }
+                  }
+                  if (pastTouchSlop && panChange != Offset.Zero) {
+                    didTransform = true
+                    cancelZoomAnimation()
+                    val maxPanX = ((size.width * (currentScale - 1f)) / 2f).coerceAtLeast(0f)
+                    val maxPanY = ((size.height * (currentScale - 1f)) / 2f).coerceAtLeast(0f)
+                    val nextX = (liveOffset.x + panChange.x).coerceIn(-maxPanX, maxPanX)
+
+                    // Smooth vertical scrolling through LazyColumn with edge-slack panOffset.y
+                    var remainingY = panChange.y
+                    var nextY = liveOffset.y
+                    if (nextY > 0f && remainingY < 0f) {
+                      val reduce = minOf(nextY, -remainingY)
+                      nextY -= reduce
+                      remainingY += reduce
+                    } else if (nextY < 0f && remainingY > 0f) {
+                      val reduce = minOf(-nextY, remainingY)
+                      nextY += reduce
+                      remainingY -= reduce
+                    }
+                    if (remainingY != 0f) {
+                      val requestedScroll = -remainingY / currentScale
+                      val consumedScroll = listState.dispatchRawDelta(requestedScroll)
+                      val leftoverPixels = (consumedScroll - requestedScroll) * currentScale
+                      nextY = (nextY + leftoverPixels).coerceIn(-maxPanY, maxPanY)
+                    }
+
+                    panOffset = Offset(x = nextX, y = nextY)
+                    event.changes.forEach { if (it.pressed) it.consume() }
+                  }
                 }
+              } while (event.changes.any { it.pressed })
+
+              if (didTransform && liveScale <= ReaderZoomSpec.ZOOMED_THRESHOLD) {
+                resetZoomImmediate()
+              }
+            }
+          }
+          .pointerInput(session.comic.id) {
+            detectTapGestures(
+              onDoubleTap = { tap ->
+                handleDoubleTapZoom(tap, size, isWebtoon = true)
               },
               onTap = {
                 hudVisible = !hudVisible
                 if (!hudVisible) settingsPanelVisible = false
               },
             )
-          }
-          .pointerInput(zoomScale) {
-            if (zoomScale > 1.05f) {
-              detectTransformGestures { _, pan, zoom, _ ->
-                val newScale = (zoomScale * zoom).coerceIn(1f, 3f)
-                zoomScale = newScale
-                panOffset = if (newScale > 1.05f) {
-                  Offset(
-                    x = (panOffset.x + pan.x).coerceIn(-600f, 600f),
-                    y = 0f,
-                  )
-                } else {
-                  Offset.Zero
-                }
-              }
-            }
-          }
-          .graphicsLayer {
-            scaleX = zoomScale
-            scaleY = zoomScale
-            translationX = panOffset.x
           },
       ) {
-        itemsIndexed(session.pages, key = { index, _ -> index }) { _, source ->
-          ComicPageImage(
-            session = session,
-            source = source,
-            autoCropBorders = autoCropBorders,
-            contentScale = ContentScale.FillWidth,
-            modifier = Modifier.fillMaxWidth(),
-          )
+        LazyColumn(
+          state = listState,
+          userScrollEnabled = !isZoomed,
+          modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+              scaleX = zoomScale
+              scaleY = zoomScale
+              translationX = panOffset.x
+              translationY = panOffset.y
+            },
+        ) {
+          itemsIndexed(session.pages, key = { index, _ -> index }) { _, source ->
+            ComicPageImage(
+              session = session,
+              source = source,
+              autoCropBorders = autoCropBorders,
+              contentScale = ContentScale.FillWidth,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
         }
       }
     } else {
@@ -380,14 +565,31 @@ fun OfflineReaderScreen(
       HorizontalPager(
         state = pagerState,
         reverseLayout = isRtl,
+        userScrollEnabled = !isZoomed,
         modifier = Modifier.fillMaxSize(),
       ) { spreadIdx ->
         val spread = safeSpreads[spreadIdx]
+        val isActiveSpread = spreadIdx == pagerState.currentPage
         ZoomableSpreadPage(
           session = session,
           spread = spread,
           isRtl = isRtl,
           autoCropBorders = autoCropBorders,
+          scale = if (isActiveSpread) zoomScale else ReaderZoomSpec.MIN_ZOOM,
+          offset = if (isActiveSpread) panOffset else Offset.Zero,
+          onTransform = { nextScale, nextOffset ->
+            cancelZoomAnimation()
+            zoomScale = nextScale
+            panOffset = nextOffset
+          },
+          onGestureEnded = {
+            if (zoomScale <= ReaderZoomSpec.ZOOMED_THRESHOLD) {
+              resetZoomImmediate()
+            }
+          },
+          onDoubleTap = { tap, container ->
+            handleDoubleTapZoom(tap, container, isWebtoon = false)
+          },
           onTapCenter = {
             hudVisible = !hudVisible
             if (!hudVisible) settingsPanelVisible = false
@@ -533,6 +735,98 @@ fun OfflineReaderScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = if (selected) Zinc100 else Zinc400,
                     maxLines = 1,
+                  )
+                }
+              }
+            }
+          }
+
+          // Zoom Controls Toolbar (- | 100% | +)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.ZoomIn,
+                contentDescription = null,
+                tint = if (isZoomed) Indigo400 else Zinc400,
+                modifier = Modifier.size(18.dp),
+              )
+              Text(
+                text = stringResource(R.string.offline_zoom_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isZoomed) Zinc100 else Zinc400,
+              )
+            }
+
+            Surface(
+              color = Surface800,
+              shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(
+                width = 1.dp,
+                color = if (isZoomed) Indigo400.copy(alpha = 0.65f) else Zinc800,
+              ),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                val canZoomOut = zoomScale > ReaderZoomSpec.MIN_ZOOM + 0.01f
+                val canZoomIn = zoomScale < ReaderZoomSpec.MAX_ZOOM - 0.01f
+
+                IconButton(
+                  onClick = { stepZoomHud(ReaderZoomSpec.stepZoomOut(zoomScale)) },
+                  enabled = canZoomOut,
+                  modifier = Modifier
+                    .size(48.dp)
+                    .testTag("offline_zoom_out_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.Remove,
+                    contentDescription = stringResource(R.string.offline_zoom_out),
+                    tint = if (canZoomOut) Zinc100 else Zinc400.copy(alpha = 0.4f),
+                    modifier = Modifier.size(20.dp),
+                  )
+                }
+
+                Box(
+                  modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .widthIn(min = 68.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(
+                      onClickLabel = stringResource(R.string.offline_zoom_reset),
+                    ) {
+                      animateZoomTo(ReaderZoomSpec.MIN_ZOOM, Offset.Zero)
+                    }
+                    .padding(horizontal = 10.dp)
+                    .testTag("offline_zoom_reset_button"),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = ReaderZoomSpec.formatZoomPercent(zoomScale),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isZoomed) Indigo400 else Zinc100,
+                    maxLines = 1,
+                  )
+                }
+
+                IconButton(
+                  onClick = { stepZoomHud(ReaderZoomSpec.stepZoomIn(zoomScale)) },
+                  enabled = canZoomIn,
+                  modifier = Modifier
+                    .size(48.dp)
+                    .testTag("offline_zoom_in_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.offline_zoom_in),
+                    tint = if (canZoomIn) Zinc100 else Zinc400.copy(alpha = 0.4f),
+                    modifier = Modifier.size(20.dp),
                   )
                 }
               }
@@ -717,69 +1011,111 @@ private fun ZoomableSpreadPage(
   spread: ReaderSpread,
   isRtl: Boolean,
   autoCropBorders: Boolean,
+  scale: Float,
+  offset: Offset,
+  onTransform: (nextScale: Float, nextOffset: Offset) -> Unit,
+  onGestureEnded: () -> Unit,
+  onDoubleTap: (tapOffset: Offset, containerSize: IntSize) -> Unit,
   onTapCenter: () -> Unit,
   onTapLeft: () -> Unit,
   onTapRight: () -> Unit,
 ) {
-  var scale by remember(spread) { mutableFloatStateOf(1f) }
-  var offset by remember(spread) { mutableStateOf(Offset.Zero) }
+  val liveScale by rememberUpdatedState(scale)
+  val liveOffset by rememberUpdatedState(offset)
+  val liveOnTransform by rememberUpdatedState(onTransform)
+  val liveOnGestureEnded by rememberUpdatedState(onGestureEnded)
+  val liveOnDoubleTap by rememberUpdatedState(onDoubleTap)
+  val liveOnTapCenter by rememberUpdatedState(onTapCenter)
+  val liveOnTapLeft by rememberUpdatedState(onTapLeft)
+  val liveOnTapRight by rememberUpdatedState(onTapRight)
 
   Box(
     modifier = Modifier
       .fillMaxSize()
       .pointerInput(spread) {
-        detectTapGestures(
-          onDoubleTap = {
-            if (scale > 1.1f) {
-              scale = 1f
-              offset = Offset.Zero
-            } else {
-              scale = 2.5f
+        awaitEachGesture {
+          awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+          var pastTouchSlop = false
+          var totalPan = Offset.Zero
+          val touchSlop = viewConfiguration.touchSlop
+          var didTransform = false
+
+          do {
+            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+            val pressedCount = event.changes.count { it.pressed }
+            val currentScale = liveScale
+
+            if (pressedCount >= 2) {
+              pastTouchSlop = true
+              didTransform = true
+              val zoomChange = event.calculateZoom()
+              val panChange = event.calculatePan()
+              val centroid = event.calculateCentroid(useCurrent = false)
+              val nextScale = (currentScale * zoomChange).coerceIn(
+                ReaderZoomSpec.MIN_ZOOM,
+                ReaderZoomSpec.MAX_ZOOM,
+              )
+              val scaleFactor = nextScale / currentScale.coerceAtLeast(ReaderZoomSpec.MIN_ZOOM)
+              val center = Offset(size.width / 2f, size.height / 2f)
+              val focal = if (centroid != Offset.Unspecified) centroid - center else Offset.Zero
+              val rawOffset = (liveOffset - focal) * scaleFactor + focal + panChange
+              val nextOffset = if (nextScale > ReaderZoomSpec.ZOOMED_THRESHOLD) {
+                val maxPanX = ((size.width * (nextScale - 1f)) / 2f).coerceAtLeast(0f)
+                val maxPanY = ((size.height * (nextScale - 1f)) / 2f).coerceAtLeast(0f)
+                Offset(
+                  x = rawOffset.x.coerceIn(-maxPanX, maxPanX),
+                  y = rawOffset.y.coerceIn(-maxPanY, maxPanY),
+                )
+              } else {
+                Offset.Zero
+              }
+              liveOnTransform(nextScale, nextOffset)
+              event.changes.forEach { if (it.pressed) it.consume() }
+            } else if (pressedCount == 1 && currentScale > ReaderZoomSpec.ZOOMED_THRESHOLD) {
+              val panChange = event.calculatePan()
+              if (!pastTouchSlop) {
+                totalPan += panChange
+                if (totalPan.getDistance() > touchSlop) {
+                  pastTouchSlop = true
+                }
+              }
+              if (pastTouchSlop && panChange != Offset.Zero) {
+                didTransform = true
+                val maxPanX = ((size.width * (currentScale - 1f)) / 2f).coerceAtLeast(0f)
+                val maxPanY = ((size.height * (currentScale - 1f)) / 2f).coerceAtLeast(0f)
+                val nextOffset = Offset(
+                  x = (liveOffset.x + panChange.x).coerceIn(-maxPanX, maxPanX),
+                  y = (liveOffset.y + panChange.y).coerceIn(-maxPanY, maxPanY),
+                )
+                liveOnTransform(currentScale, nextOffset)
+                event.changes.forEach { if (it.pressed) it.consume() }
+              }
             }
+          } while (event.changes.any { it.pressed })
+
+          if (didTransform) {
+            liveOnGestureEnded()
+          }
+        }
+      }
+      .pointerInput(spread) {
+        detectTapGestures(
+          onDoubleTap = { tap ->
+            liveOnDoubleTap(tap, size)
           },
           onTap = { tap ->
-            if (scale > 1.1f) {
-              onTapCenter()
+            if (liveScale > ReaderZoomSpec.ZOOMED_THRESHOLD) {
+              liveOnTapCenter()
             } else {
               val width = size.width.toFloat().coerceAtLeast(1f)
               when {
-                tap.x < width * 0.28f -> onTapLeft()
-                tap.x > width * 0.72f -> onTapRight()
-                else -> onTapCenter()
+                tap.x < width * 0.28f -> liveOnTapLeft()
+                tap.x > width * 0.72f -> liveOnTapRight()
+                else -> liveOnTapCenter()
               }
             }
           },
         )
-      }
-      .pointerInput(spread) {
-        awaitEachGesture {
-          awaitFirstDown(requireUnconsumed = false)
-          do {
-            val event = awaitPointerEvent()
-            val pressedCount = event.changes.count { it.pressed }
-            if (pressedCount >= 2 || scale > 1.05f) {
-              val zoomChange = event.calculateZoom()
-              val panChange = event.calculatePan()
-              if (zoomChange != 1f || (scale > 1.05f && panChange != Offset.Zero)) {
-                val nextScale = (scale * zoomChange).coerceIn(1f, 3.5f)
-                scale = nextScale
-                offset = if (nextScale > 1.05f) {
-                  val maxPanX = (size.width * (nextScale - 1f) * 0.55f).coerceAtLeast(300f)
-                  val maxPanY = (size.height * (nextScale - 1f) * 0.55f).coerceAtLeast(300f)
-                  Offset(
-                    x = (offset.x + panChange.x).coerceIn(-maxPanX, maxPanX),
-                    y = (offset.y + panChange.y).coerceIn(-maxPanY, maxPanY),
-                  )
-                } else {
-                  Offset.Zero
-                }
-                event.changes.forEach { change ->
-                  if (change.pressed) change.consume()
-                }
-              }
-            }
-          } while (event.changes.any { it.pressed })
-        }
       },
     contentAlignment = Alignment.Center,
   ) {
@@ -860,35 +1196,43 @@ private fun ComicPageImage(
   alignment: Alignment = Alignment.Center,
 ) {
   val context = LocalContext.current
-  val transformations = remember(autoCropBorders) {
-    if (autoCropBorders) listOf(AutoCropBordersTransformation) else emptyList()
-  }
+  val readerImageLoader = remember(context) { ReaderImagePipeline.getImageLoader(context) }
 
   when (source) {
     is ComicPageSource.FilePage -> {
+      val request = remember(context, source.file, autoCropBorders) {
+        ReaderImagePipeline.buildHighResPageRequest(
+          context = context,
+          data = source.file,
+          autoCropBorders = autoCropBorders,
+        )
+      }
       AsyncImage(
-        model = ImageRequest.Builder(context)
-          .data(source.file)
-          .transformations(transformations)
-          .crossfade(false)
-          .build(),
+        model = request,
+        imageLoader = readerImageLoader,
         contentDescription = "Comic page",
         contentScale = contentScale,
         alignment = alignment,
+        filterQuality = FilterQuality.High,
         modifier = modifier,
       )
     }
 
     is ComicPageSource.UriPage -> {
+      val request = remember(context, source.uri, autoCropBorders) {
+        ReaderImagePipeline.buildHighResPageRequest(
+          context = context,
+          data = source.uri,
+          autoCropBorders = autoCropBorders,
+        )
+      }
       AsyncImage(
-        model = ImageRequest.Builder(context)
-          .data(source.uri)
-          .transformations(transformations)
-          .crossfade(false)
-          .build(),
+        model = request,
+        imageLoader = readerImageLoader,
         contentDescription = "Comic page",
         contentScale = contentScale,
         alignment = alignment,
+        filterQuality = FilterQuality.High,
         modifier = modifier,
       )
     }
@@ -899,15 +1243,20 @@ private fun ComicPageImage(
       }
 
       if (renderedFile != null) {
+        val request = remember(context, renderedFile, autoCropBorders) {
+          ReaderImagePipeline.buildHighResPageRequest(
+            context = context,
+            data = renderedFile!!,
+            autoCropBorders = autoCropBorders,
+          )
+        }
         AsyncImage(
-          model = ImageRequest.Builder(context)
-            .data(renderedFile)
-            .transformations(transformations)
-            .crossfade(false)
-            .build(),
+          model = request,
+          imageLoader = readerImageLoader,
           contentDescription = "PDF Page ${source.pageIndex + 1}",
           contentScale = contentScale,
           alignment = alignment,
+          filterQuality = FilterQuality.High,
           modifier = modifier,
         )
       } else {

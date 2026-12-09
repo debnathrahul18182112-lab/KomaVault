@@ -4,7 +4,9 @@ import com.example.data.local.SavedSiteEntity
 import com.example.data.local.SiteCategories
 import com.example.data.reader.ImageCropUtil
 import com.example.data.reader.NaturalOrderComparator
+import com.example.data.reader.ReaderImagePipeline
 import com.example.data.reader.ReaderSpread
+import com.example.data.reader.ReaderZoomSpec
 import com.example.data.reader.SpreadLayoutPlanner
 import com.example.data.service.AdShieldEngine
 import com.example.data.service.AnimeMangaSiteFilter
@@ -251,5 +253,42 @@ class KomaVaultCoreTest {
       ),
       noOffset,
     )
+  }
+
+  @Test
+  fun `pdf render sizing applies 3x dpi scale cleanly capped at 2400px width and bounds lru cache`() {
+    // Standard 612x792pt PDF page -> crisp 3.0x DPI = 1836x2376
+    val letter = ReaderImagePipeline.computePdfRenderSize(612, 792)
+    assertEquals(1836, letter.width)
+    assertEquals(2376, letter.height)
+    assertEquals(3.0f, letter.appliedScale, 0.01f)
+
+    // Wide 1200x1600pt PDF page -> capped cleanly at 2400px max width while preserving aspect ratio
+    val wide = ReaderImagePipeline.computePdfRenderSize(1200, 1600)
+    assertEquals(2400, wide.width)
+    assertEquals(3200, wide.height)
+    assertEquals(2.0f, wide.appliedScale, 0.01f)
+
+    // Bounded LRU cache safely stays within 16MB..48MB across low and high RAM heaps
+    val lowRam = ReaderImagePipeline.computeSafeLruCacheBytes(64L * 1024 * 1024)
+    val highRam = ReaderImagePipeline.computeSafeLruCacheBytes(1024L * 1024 * 1024)
+    assertEquals(16 * 1024 * 1024, lowRam)
+    assertEquals(48 * 1024 * 1024, highRam)
+  }
+
+  @Test
+  fun `reader zoom spec cycles double tap and steps hud buttons cleanly`() {
+    assertEquals(2.0f, ReaderZoomSpec.nextDoubleTapScale(1.0f), 0.001f)
+    assertEquals(3.2f, ReaderZoomSpec.nextDoubleTapScale(2.0f), 0.001f)
+    assertEquals(1.0f, ReaderZoomSpec.nextDoubleTapScale(3.2f), 0.001f)
+
+    assertEquals(1.5f, ReaderZoomSpec.stepZoomIn(1.0f), 0.001f)
+    assertEquals(4.0f, ReaderZoomSpec.stepZoomIn(3.8f), 0.001f)
+    assertEquals(1.0f, ReaderZoomSpec.stepZoomOut(1.2f), 0.001f)
+    assertEquals(2.5f, ReaderZoomSpec.stepZoomOut(3.0f), 0.001f)
+
+    assertEquals("100%", ReaderZoomSpec.formatZoomPercent(1.0f))
+    assertEquals("320%", ReaderZoomSpec.formatZoomPercent(3.2f))
+    assertEquals("400%", ReaderZoomSpec.formatZoomPercent(5.0f))
   }
 }
