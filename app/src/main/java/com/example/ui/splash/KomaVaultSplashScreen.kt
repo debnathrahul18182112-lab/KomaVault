@@ -240,7 +240,7 @@ fun KomaVaultSplashScreen(
       ) {
         Image(
           painter = painterResource(id = R.drawable.komavault_logo),
-          contentDescription = "KomaVault Logo",
+          contentDescription = "Yomi Logo",
           contentScale = ContentScale.Crop,
           modifier = Modifier
             .fillMaxSize()
@@ -250,14 +250,14 @@ fun KomaVaultSplashScreen(
 
       Spacer(modifier = Modifier.height(24.dp))
 
-      // Slide-up Two-Tone Wordmark: Koma (onBackground) + Vault (primary)
+      // Slide-up Two-Tone Wordmark: Yo (onBackground) + mi (primary)
       Text(
         text = buildAnnotatedString {
           withStyle(SpanStyle(color = colorScheme.onBackground, fontWeight = FontWeight.ExtraBold)) {
-            append("Koma")
+            append("Yo")
           }
           withStyle(SpanStyle(color = colorScheme.primary, fontWeight = FontWeight.ExtraBold)) {
-            append("Vault")
+            append("mi")
           }
         },
         style = MaterialTheme.typography.displaySmall,

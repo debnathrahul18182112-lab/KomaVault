@@ -61,7 +61,7 @@ class GistSyncService(
 
   fun deserializeBackup(json: String): Result<KomaVaultBackupPayload> = runCatching {
     gson.fromJson(json, KomaVaultBackupPayload::class.java)
-      ?: throw IOException("Backup file did not contain valid KomaVault JSON.")
+      ?: throw IOException("Backup file did not contain valid Yomi JSON.")
   }
 
   /**
@@ -115,7 +115,7 @@ class GistSyncService(
       val fileObj = JsonObject().apply { addProperty("content", contentJson) }
       val filesObj = JsonObject().apply { add(BACKUP_FILENAME, fileObj) }
       val rootBody = JsonObject().apply {
-        addProperty("description", "KomaVault & KomaTL Shared Private Cloud Backup")
+        addProperty("description", "Yomi & Kana Shared Private Cloud Backup")
         addProperty("public", false)
         add("files", filesObj)
       }
@@ -165,7 +165,7 @@ class GistSyncService(
       }
 
       val rawContent = fetchExistingGistFileContent(cleanToken, cleanGistId)
-        ?: throw IOException("No KomaVault backup JSON found inside Gist.")
+        ?: throw IOException("No Yomi backup JSON found inside Gist.")
       deserializeBackup(rawContent).getOrThrow()
     }
   }

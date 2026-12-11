@@ -231,7 +231,7 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
         )
       } catch (_: ActivityNotFoundException) {
         scope.launch {
-          snackbarHostState.showSnackbar("Enable 'Install unknown apps' for KomaVault in Android Settings")
+          snackbarHostState.showSnackbar("Enable 'Install unknown apps' for Yomi in Android Settings")
         }
       }
     }

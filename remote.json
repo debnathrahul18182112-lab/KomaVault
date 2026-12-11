@@ -1,6 +1,6 @@
 {
-  "latestVersion": "2.0.2",
-  "latestVersionCode": 15,
-  "releaseNotes": "- Fixed black pages, fluctuating page counts, and ENOENT crashes on large .cbz/.zip volumes by reading pages directly on-demand from atomic stable ZipFile archives with bounded ARGB_8888 LRU caching\n- Atomic .cbr extraction with a .complete marker and active-comic protection so mid-read pruning never corrupts open chapters\n- Strict natural numeric page ordering across .cbz, .zip, .cbr, and folder chapters (including KomaTL handoffs), ignoring __MACOSX, hidden files, folder prefixes, and case\n- Added subtle centered page loading spinners and instant Tap to Retry recovery on transient page decode failures",
+  "latestVersion": "2.1.0",
+  "latestVersionCode": 16,
+  "releaseNotes": "- KomaVault is now Yomi! Updated launcher name, splash screen, header branding, settings, and in-app translator labels to Yomi and Kana\n- Seamless in-place update: preserves your entire offline library, reading history, Google Sign-In, Kana 2-way handoff, and shared GitHub Gist sync with zero data loss\n- Includes the direct ZipFile on-demand CBZ/ZIP reader engine, atomic CBR extraction with .complete markers, strict natural numeric page ordering, and Tap to Retry recovery",
   "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest/download/KomaVault-latest.apk"
 }

@@ -37,7 +37,7 @@ object KomaTlBridge {
   const val EXTRA_CHAPTER_TITLE = "chapter_title"
   const val HANDOFF_CACHE_DIR = "komatl_handoff"
   const val TRANSLATED_FILES_DIR = "komatl_translated"
-  const val TRANSLATED_SERIES_TAG = "Translated (KomaTL)"
+  const val TRANSLATED_SERIES_TAG = "Translated (Kana)"
 
   private const val MAX_HANDOFF_CACHE_FILES = 4
 
@@ -87,7 +87,7 @@ object KomaTlBridge {
       }
 
       if (!handoffFile.exists() || handoffFile.length() <= 0L) {
-        throw IOException("Could not prepare chapter file for KomaTL.")
+        throw IOException("Could not prepare chapter file for Kana.")
       }
 
       val contentUri = fileProviderUriFor(context, handoffFile)
@@ -157,7 +157,7 @@ object KomaTlBridge {
       try {
         copyUriToFile(context = context, sourceUri = sourceUri, destination = tempFile)
         if (!tempFile.exists() || tempFile.length() <= 0L) {
-          throw IOException("Received empty archive from KomaTL.")
+          throw IOException("Received empty archive from Kana.")
         }
         if (destFile.exists()) destFile.delete()
         if (!tempFile.renameTo(destFile)) {
@@ -231,7 +231,7 @@ object KomaTlBridge {
       .sortedWith(compareBy(NaturalOrderComparator.PageNameComparator) { it.name.orEmpty() })
 
     if (imageDocs.isEmpty()) {
-      throw IOException("No image pages found in this folder to send to KomaTL.")
+      throw IOException("No image pages found in this folder to send to Kana.")
     }
 
     val tempZip = File(destination.parentFile, "${destination.name}.tmp")

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">KomaVault</string>
+    <string name="app_name">Yomi</string>
 
     <!-- Bottom Navigation -->
     <string name="nav_web">Web</string>
@@ -47,7 +47,7 @@
     <string name="reader_bookmark_saved">Chapter bookmarked</string>
     <string name="reader_bookmark_removed">Bookmark removed</string>
     <string name="blocked_site_title">Anime &amp; Manga Only</string>
-    <string name="blocked_site_desc">KomaVault focuses exclusively on Anime, Manga, Manhwa, Manhua, Webtoon, and 18+ Doujinshi sites. General sites like shopping, news, and social media are blocked.</string>
+    <string name="blocked_site_desc">Yomi focuses exclusively on Anime, Manga, Manhwa, Manhua, Webtoon, and 18+ Doujinshi sites. General sites like shopping, news, and social media are blocked.</string>
     <string name="blocked_site_back_to_sources">Back to Sources</string>
     <string name="blocked_site_allow_site">Allow This Site</string>
 
@@ -57,7 +57,7 @@
     <string name="local_continue_reading">Continue Reading</string>
     <string name="local_all_library">Offline Library</string>
     <string name="local_search_placeholder">Search comics, series, formats…</string>
-    <string name="local_empty_title">Your Offline Vault is Empty</string>
+    <string name="local_empty_title">Your Offline Library is Empty</string>
     <string name="local_empty_desc">Import .cbz, .cbr, .zip, .pdf files or manga folders from Downloads, Telegram, or SD card to read 100% offline.</string>
 
     <!-- Offline Reader -->
@@ -75,8 +75,8 @@
     <string name="offline_zoom_out">Zoom out</string>
     <string name="offline_zoom_in">Zoom in</string>
     <string name="offline_zoom_reset">Reset zoom to 100%</string>
-    <string name="action_translate_in_komatl">Translate in KomaTL</string>
-    <string name="komatl_not_installed">Install KomaTL to translate chapters to English</string>
+    <string name="action_translate_in_komatl">Translate in Kana</string>
+    <string name="komatl_not_installed">Install Kana to translate chapters to English</string>
     <string name="offline_rar5_title">Unsupported CBR Archive</string>
     <string name="offline_page_load_failed">Page failed to load</string>
     <string name="offline_page_tap_to_retry">Tap to Retry</string>
@@ -116,7 +116,7 @@
     <string name="update_ready_status">Download complete — ready to install</string>
     <string name="update_install_now">Install Update</string>
     <string name="update_retry_download">Retry</string>
-    <string name="update_permission_hint">Enable "Allow from this source" for KomaVault to install updates directly in-app.</string>
+    <string name="update_permission_hint">Enable "Allow from this source" for Yomi to install updates directly in-app.</string>
     <string name="update_later">Later</string>
     <string name="update_cancel">Cancel</string>
 </resources>

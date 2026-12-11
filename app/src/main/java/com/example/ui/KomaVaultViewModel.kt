@@ -221,7 +221,7 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
       val count = runCatching { repository.importFolderTree(treeUri) }.getOrDefault(0)
       _isImporting.value = false
       if (count > 0) {
-        _snackbars.tryEmit("Imported $count comic(s) into Local Vault")
+        _snackbars.tryEmit("Imported $count comic(s) into Local Library")
       } else {
         _snackbars.tryEmit("Folder scanned — library is up to date")
       }
@@ -240,7 +240,7 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
         if (openFirstImmediately) {
           openLocalComic(imported.first())
         } else {
-          _snackbars.tryEmit("Imported ${imported.size} file(s) into Local Vault")
+          _snackbars.tryEmit("Imported ${imported.size} file(s) into Local Library")
         }
       }
     }
@@ -274,12 +274,12 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun sendComicToKomaTl(comic: LocalComicEntity) {
     viewModelScope.launch {
-      _snackbars.tryEmit("Preparing \"${comic.title}\" for KomaTL…")
+      _snackbars.tryEmit("Preparing \"${comic.title}\" for Kana…")
       val result = repository.prepareChapterForKomaTl(comic)
       result.fold(
         onSuccess = { payload -> _sendToKomaTlEvents.tryEmit(payload) },
         onFailure = { err ->
-          _snackbars.tryEmit(err.message ?: "Could not prepare chapter for KomaTL")
+          _snackbars.tryEmit(err.message ?: "Could not prepare chapter for Kana")
         },
       )
     }
@@ -332,7 +332,7 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
   fun deleteLocalComic(comic: LocalComicEntity) {
     viewModelScope.launch {
       repository.deleteLocalComic(comic.id)
-      _snackbars.tryEmit("Removed ${comic.title} from Local Vault")
+      _snackbars.tryEmit("Removed ${comic.title} from Local Library")
     }
   }
 
@@ -470,7 +470,7 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch {
       val result = repository.exportBackupToUri(uri)
       result.fold(
-        onSuccess = { _snackbars.tryEmit("Exported KomaVault backup JSON") },
+        onSuccess = { _snackbars.tryEmit("Exported Yomi backup JSON") },
         onFailure = { err -> _snackbars.tryEmit(err.message ?: "Export failed") },
       )
     }
@@ -499,7 +499,7 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
             }
             _availableUpdate.value = info
           } else if (!silent) {
-            _snackbars.tryEmit("KomaVault is up to date (v${info.latestVersion})")
+            _snackbars.tryEmit("Yomi is up to date (v${info.latestVersion})")
           }
         },
         onFailure = { err ->

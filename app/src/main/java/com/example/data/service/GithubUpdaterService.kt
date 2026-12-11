@@ -135,8 +135,8 @@ class GithubUpdaterService(
 
     val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
     val safeVersion = updateInfo.latestVersion.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "latest" }
-    val finalFile = File(updatesDir, "KomaVault-v$safeVersion.apk")
-    val tempFile = File(updatesDir, "KomaVault-v$safeVersion.apk.tmp")
+    val finalFile = File(updatesDir, "Yomi-v$safeVersion.apk")
+    val tempFile = File(updatesDir, "Yomi-v$safeVersion.apk.tmp")
 
     // Clean up any stale older update APKs before writing
     updatesDir.listFiles()?.forEach { existing ->
@@ -273,7 +273,7 @@ class GithubUpdaterService(
       latestVersion = cleanVersion.ifEmpty { currentVersionName },
       latestVersionCode = manifest.latestVersionCode,
       releaseNotes = manifest.releaseNotes.trim().ifEmpty {
-        release?.body?.trim().orEmpty().ifEmpty { "New KomaVault release available." }
+        release?.body?.trim().orEmpty().ifEmpty { "New Yomi release available." }
       },
       downloadUrl = resolvedDownload,
       apkSizeBytes = apkAsset?.size?.takeIf { it > 0L },
@@ -292,7 +292,7 @@ class GithubUpdaterService(
       latestVersion = cleanVersion.ifEmpty { currentVersionName },
       latestVersionCode = if (isNewer) currentVersionCode + 1 else currentVersionCode,
       releaseNotes = release.body?.trim().orEmpty().ifEmpty {
-        release.name?.trim().orEmpty().ifEmpty { "Latest KomaVault release on GitHub." }
+        release.name?.trim().orEmpty().ifEmpty { "Latest Yomi release on GitHub." }
       },
       downloadUrl = resolvedDownload,
       apkSizeBytes = apkAsset?.size?.takeIf { it > 0L },

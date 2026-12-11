@@ -1,4 +1,7 @@
-name: Build & Release KomaVault APK
+name: Build & Release Yomi APK
+
+env:
+  APP_NAME: Yomi
 
 on:
   push:
@@ -72,10 +75,10 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
-  # 2. Build Signed & R8-Minified KomaVault Release APK & Publish Release
+  # 2. Build Signed & R8-Minified Yomi Release APK & Publish Release
   # ---------------------------------------------------------------------------
   build-apk:
-    name: Build Signed KomaVault APK
+    name: Build Signed Yomi APK
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
@@ -199,12 +202,16 @@ jobs:
           set -euo pipefail
           VERSION_CODE="$(grep -E '^\s*versionCode\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*=\s*([0-9]+).*/\1/')"
           VERSION_NAME="$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*=\s*"([^"]+)".*/\1/')"
-          APK_FILENAME="KomaVault-v${VERSION_NAME}.apk"
+          APK_FILENAME="${APP_NAME}-v${VERSION_NAME}.apk"
+          LATEST_APK_FILENAME="${APP_NAME}-latest.apk"
+          LEGACY_LATEST_APK_FILENAME="KomaVault-latest.apk"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "tag_name=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "apk_filename=${APK_FILENAME}" >> "$GITHUB_OUTPUT"
-          echo "Building KomaVault v${VERSION_NAME} (versionCode=${VERSION_CODE})"
+          echo "latest_apk_filename=${LATEST_APK_FILENAME}" >> "$GITHUB_OUTPUT"
+          echo "legacy_latest_apk_filename=${LEGACY_LATEST_APK_FILENAME}" >> "$GITHUB_OUTPUT"
+          echo "Building ${APP_NAME} v${VERSION_NAME} (versionCode=${VERSION_CODE})"
 
       - name: Build Signed R8-Minified Release APK
         run: |
@@ -222,31 +229,36 @@ jobs:
 
           mkdir -p dist
           VERSIONED_APK="dist/${{ steps.meta.outputs.apk_filename }}"
-          LATEST_APK="dist/KomaVault-latest.apk"
+          LATEST_APK="dist/${{ steps.meta.outputs.latest_apk_filename }}"
+          LEGACY_LATEST_APK="dist/${{ steps.meta.outputs.legacy_latest_apk_filename }}"
           cp "$RAW_APK" "$VERSIONED_APK"
           cp "$RAW_APK" "$LATEST_APK"
+          cp "$RAW_APK" "$LEGACY_LATEST_APK"
 
           APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
           if [ -n "$APKSIGNER" ]; then
             "$APKSIGNER" verify "$VERSIONED_APK"
             "$APKSIGNER" verify "$LATEST_APK"
+            "$APKSIGNER" verify "$LEGACY_LATEST_APK"
           fi
 
           APK_SHA256="$(sha256sum "$VERSIONED_APK" | awk '{print $1}')"
           APK_SIZE_MB="$(awk "BEGIN {printf \"%.2f\", $(stat -c%s "$VERSIONED_APK")/1048576}")"
           echo "apk_path=${VERSIONED_APK}" >> "$GITHUB_OUTPUT"
           echo "latest_apk_path=${LATEST_APK}" >> "$GITHUB_OUTPUT"
+          echo "legacy_latest_apk_path=${LEGACY_LATEST_APK}" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
           echo "apk_size_mb=${APK_SIZE_MB}" >> "$GITHUB_OUTPUT"
-          echo "Prepared ${VERSIONED_APK} and ${LATEST_APK} (${APK_SIZE_MB} MB)"
+          echo "Prepared ${VERSIONED_APK}, ${LATEST_APK}, and ${LEGACY_LATEST_APK} (${APK_SIZE_MB} MB)"
 
-      - name: Upload Both Signed APKs as Workflow Artifacts
+      - name: Upload Signed APKs as Workflow Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: KomaVault-v${{ steps.meta.outputs.version_name }}
+          name: ${{ env.APP_NAME }}-v${{ steps.meta.outputs.version_name }}
           path: |
             ${{ steps.package.outputs.apk_path }}
             ${{ steps.package.outputs.latest_apk_path }}
+            ${{ steps.package.outputs.legacy_latest_apk_path }}
           if-no-files-found: error
           retention-days: 30
 
@@ -261,33 +273,35 @@ jobs:
             NOTES="$(jq -r '.releaseNotes // empty' remote.json || true)"
           fi
           if [ -z "$NOTES" ]; then
-            NOTES="KomaVault v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})."
+            NOTES="${APP_NAME} v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})."
           fi
 
           {
-            printf '### KomaVault v%s (Build %s)\n\n' "${{ steps.meta.outputs.version_name }}" "${{ steps.meta.outputs.version_code }}"
+            printf '### %s v%s (Build %s)\n\n' "${APP_NAME}" "${{ steps.meta.outputs.version_name }}" "${{ steps.meta.outputs.version_code }}"
             printf '%s\n\n' "$NOTES"
             printf -- '---\n'
-            printf '**Direct APK Download (Permanent Link):** https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest/download/KomaVault-latest.apk\n\n'
-            printf '**In-Place Upgrade:** Installs directly over your current KomaVault app — **no uninstall needed** and all local library & history data is preserved.\n\n'
+            printf '**Direct APK Download (Permanent Link):** https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest/download/%s\n\n' "${{ steps.meta.outputs.latest_apk_filename }}"
+            printf '**In-Place Upgrade:** Installs directly over your current %s / KomaVault app — **no uninstall needed** and all local library & history data is preserved.\n\n' "${APP_NAME}"
             printf -- '- **Versioned APK:** `%s`\n' "${{ steps.meta.outputs.apk_filename }}"
-            printf -- '- **Latest Direct APK:** `KomaVault-latest.apk`\n'
+            printf -- '- **Latest Direct APK:** `%s`\n' "${{ steps.meta.outputs.latest_apk_filename }}"
+            printf -- '- **Legacy Compatibility APK:** `%s`\n' "${{ steps.meta.outputs.legacy_latest_apk_filename }}"
             printf -- '- **APK Size:** %s MB (R8 minified & shrunk)\n' "${{ steps.package.outputs.apk_size_mb }}"
             printf -- '- **SHA-256:** `%s`\n' "${{ steps.package.outputs.apk_sha256 }}"
             printf -- '- **Signing Key:** `%s`\n' "${SIGNING_SOURCE}"
           } > release_notes.md
 
-      - name: Publish Both Signed APKs to GitHub Releases
+      - name: Publish Signed APKs to GitHub Releases
         if: github.event_name != 'schedule' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.meta.outputs.version_name }}
-          name: KomaVault v${{ steps.meta.outputs.version_name }}
+          name: ${{ env.APP_NAME }} v${{ steps.meta.outputs.version_name }}
           body_path: release_notes.md
           make_latest: true
           files: |
             ${{ steps.package.outputs.apk_path }}
             ${{ steps.package.outputs.latest_apk_path }}
+            ${{ steps.package.outputs.legacy_latest_apk_path }}
 
       - name: Clean up temporary keystore
         if: always()

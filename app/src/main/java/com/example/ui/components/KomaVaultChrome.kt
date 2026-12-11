@@ -161,10 +161,10 @@ fun KomaVaultTopBar(
       Text(
         text = buildAnnotatedString {
           withStyle(SpanStyle(color = colorScheme.onBackground, fontWeight = FontWeight.ExtraBold)) {
-            append("Koma")
+            append("Yo")
           }
           withStyle(SpanStyle(color = colorScheme.primary, fontWeight = FontWeight.ExtraBold)) {
-            append("Vault")
+            append("mi")
           }
         },
         style = MaterialTheme.typography.headlineMedium,
