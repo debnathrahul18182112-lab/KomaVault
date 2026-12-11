@@ -161,7 +161,10 @@ fun LocalLibraryScreen(
           Button(
             onClick = onImportFolderClick,
             enabled = !isImporting,
-            colors = ButtonDefaults.buttonColors(containerColor = Indigo600, contentColor = Zinc100),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = MaterialTheme.colorScheme.primary,
+              contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
               .weight(1f)
@@ -180,7 +183,7 @@ fun LocalLibraryScreen(
           OutlinedButton(
             onClick = onImportFilesClick,
             enabled = !isImporting,
-            border = BorderStroke(1.dp, Zinc800),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
               .weight(1f)
@@ -190,11 +193,11 @@ fun LocalLibraryScreen(
             Icon(
               imageVector = Icons.Filled.FileOpen,
               contentDescription = null,
-              tint = Sky400,
+              tint = MaterialTheme.colorScheme.primary,
               modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.local_import_files), color = Zinc100)
+            Text(stringResource(R.string.local_import_files), color = MaterialTheme.colorScheme.onSurface)
           }
         }
       }
@@ -202,9 +205,9 @@ fun LocalLibraryScreen(
       if (isImporting || isOpeningComic) {
         item(span = { GridItemSpan(columns) }) {
           Surface(
-            color = Surface800,
+            color = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, Zinc800),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Row(
@@ -215,12 +218,12 @@ fun LocalLibraryScreen(
               CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
                 strokeWidth = 2.dp,
-                color = Indigo400,
+                color = MaterialTheme.colorScheme.primary,
               )
               Text(
                 text = if (isImporting) "Scanning & indexing offline comics…" else "Preparing pages…",
                 style = MaterialTheme.typography.bodySmall,
-                color = Zinc200,
+                color = MaterialTheme.colorScheme.onSurface,
               )
             }
           }
@@ -248,12 +251,12 @@ fun LocalLibraryScreen(
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
-              focusedContainerColor = Surface700,
-              unfocusedContainerColor = Surface700,
-              focusedBorderColor = Indigo400,
-              unfocusedBorderColor = Zinc800,
-              focusedTextColor = Zinc100,
-              unfocusedTextColor = Zinc100,
+              focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+              unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+              focusedBorderColor = MaterialTheme.colorScheme.primary,
+              unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+              focusedTextColor = MaterialTheme.colorScheme.onSurface,
+              unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
             ),
             modifier = Modifier
               .weight(1f)
@@ -262,9 +265,9 @@ fun LocalLibraryScreen(
 
           Box {
             Surface(
-              color = Surface800,
+              color = MaterialTheme.colorScheme.surface,
               shape = RoundedCornerShape(14.dp),
-              border = BorderStroke(1.dp, Zinc800),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
               modifier = Modifier
                 .size(52.dp)
                 .clip(RoundedCornerShape(14.dp))
@@ -275,7 +278,7 @@ fun LocalLibraryScreen(
                 Icon(
                   imageVector = Icons.AutoMirrored.Filled.Sort,
                   contentDescription = "Sort library",
-                  tint = Zinc100,
+                  tint = MaterialTheme.colorScheme.onSurface,
                 )
               }
             }
@@ -283,14 +286,14 @@ fun LocalLibraryScreen(
             DropdownMenu(
               expanded = sortMenuExpanded,
               onDismissRequest = { sortMenuExpanded = false },
-              containerColor = Surface900,
+              containerColor = MaterialTheme.colorScheme.surface,
             ) {
               LocalSortMode.entries.forEach { mode ->
                 DropdownMenuItem(
                   text = {
                     Text(
                       text = mode.label,
-                      color = if (sortMode == mode) Indigo400 else Zinc100,
+                      color = if (sortMode == mode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                       fontWeight = if (sortMode == mode) FontWeight.SemiBold else FontWeight.Normal,
                     )
                   },
@@ -350,9 +353,9 @@ fun LocalLibraryScreen(
         item(span = { GridItemSpan(columns) }) {
           Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = Surface800,
+            color = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.extraLarge,
-            border = BorderStroke(1.dp, Zinc800),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
           ) {
             Column(
               modifier = Modifier
@@ -365,26 +368,26 @@ fun LocalLibraryScreen(
                 modifier = Modifier
                   .size(56.dp)
                   .clip(CircleShape)
-                  .background(Surface700),
+                  .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
               ) {
                 Icon(
                   imageVector = Icons.AutoMirrored.Filled.MenuBook,
                   contentDescription = null,
-                  tint = Indigo400,
+                  tint = MaterialTheme.colorScheme.primary,
                   modifier = Modifier.size(28.dp),
                 )
               }
               Text(
                 text = stringResource(R.string.local_empty_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = Zinc100,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
               )
               Text(
                 text = stringResource(R.string.local_empty_desc),
                 style = MaterialTheme.typography.bodySmall,
-                color = Zinc400,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
               )
             }
@@ -414,9 +417,9 @@ private fun ContinueReadingCard(
   } else 0f
 
   Surface(
-    color = Surface800,
+    color = MaterialTheme.colorScheme.surface,
     shape = MaterialTheme.shapes.large,
-    border = BorderStroke(1.dp, Zinc800),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     modifier = Modifier
       .width(220.dp)
       .clip(MaterialTheme.shapes.large)
@@ -444,14 +447,14 @@ private fun ContinueReadingCard(
         Text(
           text = comic.title,
           style = MaterialTheme.typography.titleSmall,
-          color = Zinc100,
+          color = MaterialTheme.colorScheme.onSurface,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
         Text(
           text = if (comic.totalPages > 0) "${comic.currentPage + 1} / ${comic.totalPages}" else "Resume",
           style = MaterialTheme.typography.labelSmall,
-          color = Sky400,
+          color = MaterialTheme.colorScheme.primary,
         )
         LinearProgressIndicator(
           progress = { progress },
@@ -459,8 +462,8 @@ private fun ContinueReadingCard(
             .fillMaxWidth()
             .height(4.dp)
             .clip(RoundedCornerShape(4.dp)),
-          color = Indigo400,
-          trackColor = Surface700,
+          color = MaterialTheme.colorScheme.primary,
+          trackColor = MaterialTheme.colorScheme.surfaceVariant,
         )
       }
     }
@@ -480,9 +483,9 @@ private fun LocalComicGridCard(
   } else 0f
 
   Surface(
-    color = Surface800,
+    color = MaterialTheme.colorScheme.surface,
     shape = MaterialTheme.shapes.large,
-    border = BorderStroke(1.dp, Zinc800),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     modifier = Modifier
       .fillMaxWidth()
       .clip(MaterialTheme.shapes.large)
@@ -522,7 +525,7 @@ private fun LocalComicGridCard(
           DropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
-            containerColor = Surface900,
+            containerColor = MaterialTheme.colorScheme.surface,
           ) {
             DropdownMenuItem(
               text = { Text(stringResource(R.string.action_translate_in_komatl), color = Emerald400) },
@@ -554,7 +557,7 @@ private fun LocalComicGridCard(
         Text(
           text = comic.title,
           style = MaterialTheme.typography.titleSmall,
-          color = Zinc100,
+          color = MaterialTheme.colorScheme.onSurface,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
@@ -567,7 +570,7 @@ private fun LocalComicGridCard(
           Text(
             text = comic.seriesName.ifBlank { comic.format },
             style = MaterialTheme.typography.labelSmall,
-            color = Zinc500,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -581,7 +584,7 @@ private fun LocalComicGridCard(
               "Tap to read"
             },
             style = MaterialTheme.typography.labelSmall,
-            color = Zinc400,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
 
@@ -591,8 +594,8 @@ private fun LocalComicGridCard(
             .fillMaxWidth()
             .height(4.dp)
             .clip(RoundedCornerShape(4.dp)),
-          color = Indigo400,
-          trackColor = Surface700,
+          color = MaterialTheme.colorScheme.primary,
+          trackColor = MaterialTheme.colorScheme.surfaceVariant,
         )
       }
     }

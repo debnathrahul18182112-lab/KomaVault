@@ -10,6 +10,7 @@ import com.example.data.local.LocalComicEntity
 import com.example.data.local.SavedSiteEntity
 import com.example.data.local.WebHistoryEntity
 import com.example.data.prefs.AppPreferencesState
+import com.example.data.prefs.AppThemePreset
 import com.example.data.reader.ComicOpenResult
 import com.example.data.reader.ComicReaderSession
 import com.example.data.repository.KomaVaultRepository
@@ -344,6 +345,10 @@ class KomaVaultViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   // Preferences & Settings
+  fun setThemePreset(preset: AppThemePreset) {
+    viewModelScope.launch { repository.preferences.setThemePreset(preset) }
+  }
+
   fun setAdShieldEnabled(enabled: Boolean) {
     viewModelScope.launch { repository.preferences.setAdShieldEnabled(enabled) }
   }

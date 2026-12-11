@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.1.0",
-  "latestVersionCode": 12,
-  "releaseNotes": "- Full 2-way KomaTL integration: send any offline chapter or image folder directly to KomaTL via \"Translate in KomaTL\" from the library card menu or Offline Reader top bar\n- Automatic incoming translated CBZ import: chapters returned from KomaTL are stored in the offline library without duplicates and opened directly in the Offline Reader\n- Non-destructive shared GitHub Gist sync: fetches existing Gist data before pushing and preserves all komatl_* keys alongside KomaVault backups",
+  "latestVersion": "2.0.2",
+  "latestVersionCode": 15,
+  "releaseNotes": "- Fixed black pages, fluctuating page counts, and ENOENT crashes on large .cbz/.zip volumes by reading pages directly on-demand from atomic stable ZipFile archives with bounded ARGB_8888 LRU caching\n- Atomic .cbr extraction with a .complete marker and active-comic protection so mid-read pruning never corrupts open chapters\n- Strict natural numeric page ordering across .cbz, .zip, .cbr, and folder chapters (including KomaTL handoffs), ignoring __MACOSX, hidden files, folder prefixes, and case\n- Added subtle centered page loading spinners and instant Tap to Retry recovery on transient page decode failures",
   "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest/download/KomaVault-latest.apk"
 }

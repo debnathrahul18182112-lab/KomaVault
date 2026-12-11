@@ -142,6 +142,7 @@ object ReaderImagePipeline {
     context: Context,
     data: Any,
     autoCropBorders: Boolean,
+    retryAttempt: Int = 0,
   ): ImageRequest {
     val builder = ImageRequest.Builder(context)
       .data(data)
@@ -151,9 +152,12 @@ object ReaderImagePipeline {
       .size(Size(Dimension.Pixels(MAX_IMAGE_WIDTH_PX), Dimension.Pixels(MAX_IMAGE_HEIGHT_PX)))
       .scale(Scale.FIT)
       .precision(Precision.INEXACT)
-      .memoryCachePolicy(CachePolicy.ENABLED)
+      .memoryCachePolicy(if (retryAttempt > 0) CachePolicy.WRITE_ONLY else CachePolicy.ENABLED)
       .crossfade(false)
 
+    if (retryAttempt > 0) {
+      builder.setParameter("retry_attempt", retryAttempt)
+    }
     if (autoCropBorders) {
       builder.transformations(AutoCropBordersTransformation)
     }

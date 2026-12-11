@@ -1,6 +1,7 @@
 package com.example.ui.reader
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -9,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -49,11 +51,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +85,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -92,6 +98,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
 import com.example.R
 import com.example.data.local.LocalComicEntity
 import com.example.data.reader.ComicPageSource
@@ -243,10 +250,23 @@ fun OfflineReaderScreen(
 
   BackHandler { onClose() }
 
-  // Release high-res LRU bitmaps cleanly when closing the Offline Reader
+  // Release ZipFile / PdfRenderer handles and high-res LRU bitmaps cleanly when exiting the Offline Reader
   DisposableEffect(session) {
     onDispose {
+      session.close()
       ReaderImagePipeline.clearMemoryCache()
+    }
+  }
+
+  // Gently prefetch adjacent ZipFile pages so swiping large CBZ volumes stays instant
+  LaunchedEffect(session, currentPage) {
+    val nextSource = session.pages.getOrNull(currentPage + 1) as? ComicPageSource.ZipEntryPage
+    if (nextSource != null) {
+      session.prefetchZipPage(nextSource.pageIndex, nextSource.entryName)
+    }
+    val prevSource = session.pages.getOrNull(currentPage - 1) as? ComicPageSource.ZipEntryPage
+    if (prevSource != null) {
+      session.prefetchZipPage(prevSource.pageIndex, prevSource.entryName)
     }
   }
 
@@ -551,10 +571,11 @@ fun OfflineReaderScreen(
               translationY = panOffset.y
             },
         ) {
-          itemsIndexed(session.pages, key = { index, _ -> index }) { _, source ->
+          itemsIndexed(session.pages, key = { index, _ -> index }) { index, source ->
             ComicPageImage(
               session = session,
               source = source,
+              pageNumber = index + 1,
               autoCropBorders = autoCropBorders,
               contentScale = ContentScale.FillWidth,
               modifier = Modifier.fillMaxWidth(),
@@ -1147,6 +1168,7 @@ private fun ZoomableSpreadPage(
           ComicPageImage(
             session = session,
             source = pageSource,
+            pageNumber = spread.pageIndex + 1,
             autoCropBorders = autoCropBorders,
             contentScale = ContentScale.Fit,
             modifier = Modifier
@@ -1174,6 +1196,7 @@ private fun ZoomableSpreadPage(
             ComicPageImage(
               session = session,
               source = leftSource,
+              pageNumber = leftIndex + 1,
               autoCropBorders = autoCropBorders,
               contentScale = ContentScale.Fit,
               alignment = Alignment.CenterEnd,
@@ -1186,6 +1209,7 @@ private fun ZoomableSpreadPage(
             ComicPageImage(
               session = session,
               source = rightSource,
+              pageNumber = rightIndex + 1,
               autoCropBorders = autoCropBorders,
               contentScale = ContentScale.Fit,
               alignment = Alignment.CenterStart,
@@ -1200,10 +1224,23 @@ private fun ZoomableSpreadPage(
   }
 }
 
+private sealed interface ZipPageLoadState {
+  data object Loading : ZipPageLoadState
+  data class Ready(val bitmap: Bitmap) : ZipPageLoadState
+  data object Failed : ZipPageLoadState
+}
+
+private sealed interface PdfPageLoadState {
+  data object Loading : PdfPageLoadState
+  data class Ready(val file: File) : PdfPageLoadState
+  data object Failed : PdfPageLoadState
+}
+
 @Composable
 private fun ComicPageImage(
   session: ComicReaderSession,
   source: ComicPageSource,
+  pageNumber: Int,
   autoCropBorders: Boolean,
   contentScale: ContentScale,
   modifier: Modifier = Modifier,
@@ -1211,76 +1248,276 @@ private fun ComicPageImage(
 ) {
   val context = LocalContext.current
   val readerImageLoader = remember(context) { ReaderImagePipeline.getImageLoader(context) }
+  val isWebtoonFillWidth = contentScale == ContentScale.FillWidth
+  val placeholderModifier = if (isWebtoonFillWidth) {
+    modifier.height(380.dp)
+  } else {
+    modifier
+  }
 
   when (source) {
-    is ComicPageSource.FilePage -> {
-      val request = remember(context, source.file, autoCropBorders) {
-        ReaderImagePipeline.buildHighResPageRequest(
-          context = context,
-          data = source.file,
-          autoCropBorders = autoCropBorders,
-        )
+    is ComicPageSource.ZipEntryPage -> {
+      var retryAttempt by remember(session, source.pageIndex) { mutableIntStateOf(0) }
+      val initialCached = remember(session, source.pageIndex, autoCropBorders, retryAttempt) {
+        if (!autoCropBorders && retryAttempt == 0) {
+          session.getCachedZipPageBitmap(source.pageIndex)
+        } else {
+          null
+        }
       }
-      AsyncImage(
-        model = request,
-        imageLoader = readerImageLoader,
-        contentDescription = "Comic page",
+      val loadState by produceState<ZipPageLoadState>(
+        initialValue = initialCached?.let { ZipPageLoadState.Ready(it) } ?: ZipPageLoadState.Loading,
+        key1 = session,
+        key2 = source.pageIndex,
+        key3 = Pair(autoCropBorders, retryAttempt),
+      ) {
+        if (initialCached != null && !autoCropBorders && retryAttempt == 0) {
+          value = ZipPageLoadState.Ready(initialCached)
+        } else {
+          value = ZipPageLoadState.Loading
+          val bmp = session.decodeZipPageBitmap(
+            pageIndex = source.pageIndex,
+            entryName = source.entryName,
+            autoCropBorders = autoCropBorders,
+            forceReload = retryAttempt > 0,
+          )
+          value = if (bmp != null && !bmp.isRecycled) {
+            ZipPageLoadState.Ready(bmp)
+          } else {
+            ZipPageLoadState.Failed
+          }
+        }
+      }
+
+      when (val state = loadState) {
+        is ZipPageLoadState.Ready -> {
+          val imageBitmap = remember(state.bitmap) { state.bitmap.asImageBitmap() }
+          Image(
+            bitmap = imageBitmap,
+            contentDescription = "Page $pageNumber",
+            contentScale = contentScale,
+            alignment = alignment,
+            filterQuality = FilterQuality.High,
+            modifier = modifier,
+          )
+        }
+
+        ZipPageLoadState.Loading -> {
+          PageLoadingPlaceholder(modifier = placeholderModifier)
+        }
+
+        ZipPageLoadState.Failed -> {
+          PageRetryPlaceholder(
+            pageNumber = pageNumber,
+            onRetry = { retryAttempt++ },
+            modifier = placeholderModifier,
+          )
+        }
+      }
+    }
+
+    is ComicPageSource.FilePage -> {
+      CoilPageImageWithState(
+        data = source.file,
+        pageNumber = pageNumber,
+        autoCropBorders = autoCropBorders,
         contentScale = contentScale,
         alignment = alignment,
-        filterQuality = FilterQuality.High,
+        imageLoader = readerImageLoader,
         modifier = modifier,
       )
     }
 
     is ComicPageSource.UriPage -> {
-      val request = remember(context, source.uri, autoCropBorders) {
-        ReaderImagePipeline.buildHighResPageRequest(
-          context = context,
-          data = source.uri,
-          autoCropBorders = autoCropBorders,
-        )
-      }
-      AsyncImage(
-        model = request,
-        imageLoader = readerImageLoader,
-        contentDescription = "Comic page",
+      CoilPageImageWithState(
+        data = source.uri,
+        pageNumber = pageNumber,
+        autoCropBorders = autoCropBorders,
         contentScale = contentScale,
         alignment = alignment,
-        filterQuality = FilterQuality.High,
+        imageLoader = readerImageLoader,
         modifier = modifier,
       )
     }
 
     is ComicPageSource.PdfPage -> {
-      val renderedFile by produceState<File?>(initialValue = null, key1 = session, key2 = source.pageIndex) {
-        value = session.renderPdfPageToFile(source.pageIndex)
+      var retryAttempt by remember(session, source.pageIndex) { mutableIntStateOf(0) }
+      val pdfState by produceState<PdfPageLoadState>(
+        initialValue = PdfPageLoadState.Loading,
+        key1 = session,
+        key2 = source.pageIndex,
+        key3 = retryAttempt,
+      ) {
+        value = PdfPageLoadState.Loading
+        val rendered = session.renderPdfPageToFile(source.pageIndex)
+        value = if (rendered != null && rendered.exists() && rendered.length() > 0L) {
+          PdfPageLoadState.Ready(rendered)
+        } else {
+          PdfPageLoadState.Failed
+        }
       }
 
-      if (renderedFile != null) {
-        val request = remember(context, renderedFile, autoCropBorders) {
-          ReaderImagePipeline.buildHighResPageRequest(
-            context = context,
-            data = renderedFile!!,
+      when (val state = pdfState) {
+        is PdfPageLoadState.Ready -> {
+          CoilPageImageWithState(
+            data = state.file,
+            pageNumber = pageNumber,
             autoCropBorders = autoCropBorders,
+            contentScale = contentScale,
+            alignment = alignment,
+            imageLoader = readerImageLoader,
+            modifier = modifier,
           )
         }
-        AsyncImage(
-          model = request,
-          imageLoader = readerImageLoader,
-          contentDescription = "PDF Page ${source.pageIndex + 1}",
-          contentScale = contentScale,
-          alignment = alignment,
-          filterQuality = FilterQuality.High,
-          modifier = modifier,
+
+        PdfPageLoadState.Loading -> {
+          PageLoadingPlaceholder(modifier = placeholderModifier)
+        }
+
+        PdfPageLoadState.Failed -> {
+          PageRetryPlaceholder(
+            pageNumber = pageNumber,
+            onRetry = { retryAttempt++ },
+            modifier = placeholderModifier,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CoilPageImageWithState(
+  data: Any,
+  pageNumber: Int,
+  autoCropBorders: Boolean,
+  contentScale: ContentScale,
+  alignment: Alignment,
+  imageLoader: coil.ImageLoader,
+  modifier: Modifier,
+) {
+  val context = LocalContext.current
+  var retryAttempt by remember(data) { mutableIntStateOf(0) }
+  val request = remember(context, data, autoCropBorders, retryAttempt) {
+    ReaderImagePipeline.buildHighResPageRequest(
+      context = context,
+      data = data,
+      autoCropBorders = autoCropBorders,
+      retryAttempt = retryAttempt,
+    )
+  }
+  var painterState by remember(request) {
+    mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Loading(null))
+  }
+
+  val isWebtoonFillWidth = contentScale == ContentScale.FillWidth
+  val isLoaded = painterState is AsyncImagePainter.State.Success
+  val containerModifier = if (isWebtoonFillWidth && !isLoaded) {
+    modifier.height(380.dp)
+  } else {
+    modifier
+  }
+
+  Box(
+    modifier = containerModifier,
+    contentAlignment = Alignment.Center,
+  ) {
+    AsyncImage(
+      model = request,
+      imageLoader = imageLoader,
+      contentDescription = "Page $pageNumber",
+      contentScale = contentScale,
+      alignment = alignment,
+      filterQuality = FilterQuality.High,
+      onState = { painterState = it },
+      modifier = if (isWebtoonFillWidth) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+    )
+
+    when (painterState) {
+      is AsyncImagePainter.State.Loading,
+      AsyncImagePainter.State.Empty -> {
+        CircularProgressIndicator(
+          color = Indigo400.copy(alpha = 0.85f),
+          strokeWidth = 2.dp,
+          modifier = Modifier.size(28.dp),
         )
-      } else {
-        Box(
-          modifier = modifier
-            .fillMaxWidth()
-            .height(360.dp),
-          contentAlignment = Alignment.Center,
+      }
+
+      is AsyncImagePainter.State.Error -> {
+        PageRetryPlaceholder(
+          pageNumber = pageNumber,
+          onRetry = { retryAttempt++ },
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
+
+      is AsyncImagePainter.State.Success -> Unit
+    }
+  }
+}
+
+@Composable
+private fun PageLoadingPlaceholder(modifier: Modifier = Modifier) {
+  Box(
+    modifier = modifier,
+    contentAlignment = Alignment.Center,
+  ) {
+    CircularProgressIndicator(
+      color = Indigo400.copy(alpha = 0.85f),
+      strokeWidth = 2.dp,
+      modifier = Modifier.size(28.dp),
+    )
+  }
+}
+
+@Composable
+private fun PageRetryPlaceholder(
+  pageNumber: Int,
+  onRetry: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    modifier = modifier.padding(24.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Surface(
+      color = Surface900,
+      shape = RoundedCornerShape(16.dp),
+      border = BorderStroke(1.dp, Zinc800),
+    ) {
+      Column(
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = "${stringResource(R.string.offline_page_load_failed)} · #$pageNumber",
+          style = MaterialTheme.typography.bodySmall,
+          color = Zinc400,
+        )
+        FilledTonalButton(
+          onClick = onRetry,
+          colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = Indigo400.copy(alpha = 0.2f),
+            contentColor = Zinc100,
+          ),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier
+            .heightIn(min = 48.dp)
+            .testTag("offline_page_retry_button_$pageNumber"),
         ) {
-          CircularProgressIndicator(color = Indigo400, strokeWidth = 2.dp)
+          Icon(
+            imageVector = Icons.Filled.Refresh,
+            contentDescription = null,
+            tint = Indigo400,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = stringResource(R.string.offline_page_tap_to_retry),
+            style = MaterialTheme.typography.labelLarge,
+            color = Zinc100,
+          )
         }
       }
     }

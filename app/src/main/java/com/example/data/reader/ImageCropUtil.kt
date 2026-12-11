@@ -248,6 +248,8 @@ object ImageCropUtil {
       }
 
       is ComicPageSource.PdfPage -> session.getPdfPageAspectRatio(source.pageIndex)
+
+      is ComicPageSource.ZipEntryPage -> session.getZipPageAspectRatio(source.entryName)
     }
   }
 

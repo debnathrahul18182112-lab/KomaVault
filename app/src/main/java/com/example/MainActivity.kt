@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -80,7 +81,8 @@ class MainActivity : ComponentActivity() {
     handleIncomingIntent(intent)
 
     setContent {
-      KomaVaultTheme {
+      val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+      KomaVaultTheme(themePreset = prefs.themePreset) {
         KomaVaultApp(viewModel = viewModel)
       }
     }
@@ -309,7 +311,7 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(Surface950),
+      .background(MaterialTheme.colorScheme.background),
   ) {
     when (val reader = activeReader) {
       is ActiveReader.Web -> {
@@ -364,7 +366,7 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
 
           Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = Surface950,
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
               KomaVaultTopBar(
                 onSearchClick = {
@@ -459,6 +461,7 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
                     domainRules = blockedDomains,
                     isSyncing = isSyncing,
                     isCheckingUpdate = isCheckingUpdate,
+                    onSelectTheme = { viewModel.setThemePreset(it) },
                     onSignInGoogle = { viewModel.signInWithGoogle(context) },
                     onSyncNow = { viewModel.syncNow() },
                     onSignOutGoogle = { viewModel.signOutGoogle() },
@@ -506,12 +509,12 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
     readerErrorDialog?.let { err ->
       AlertDialog(
         onDismissRequest = { viewModel.dismissReaderErrorDialog() },
-        containerColor = Surface800,
-        title = { Text(err.title, color = Zinc100) },
-        text = { Text(err.message, color = Zinc300) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(err.title, color = MaterialTheme.colorScheme.onSurface) },
+        text = { Text(err.message, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         confirmButton = {
           TextButton(onClick = { viewModel.dismissReaderErrorDialog() }) {
-            Text("OK", color = Indigo400)
+            Text("OK", color = MaterialTheme.colorScheme.primary)
           }
         },
       )

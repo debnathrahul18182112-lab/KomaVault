@@ -18,7 +18,35 @@ private val Context.komaVaultDataStore: DataStore<Preferences> by preferencesDat
   name = "komavault_preferences"
 )
 
+enum class AppThemePreset(
+  val storageKey: String,
+  val displayName: String,
+) {
+  CRIMSON_INK(
+    storageKey = "crimson_ink",
+    displayName = "Crimson Ink",
+  ),
+  OBSIDIAN_BLUE(
+    storageKey = "obsidian_blue",
+    displayName = "Obsidian Blue",
+  ),
+  AMOLED_GHOST(
+    storageKey = "amoled_ghost",
+    displayName = "AMOLED Ghost",
+  );
+
+  companion object {
+    fun fromKey(raw: String?): AppThemePreset {
+      if (raw.isNullOrBlank()) return CRIMSON_INK
+      return entries.firstOrNull {
+        it.storageKey.equals(raw, ignoreCase = true) || it.name.equals(raw, ignoreCase = true)
+      } ?: CRIMSON_INK
+    }
+  }
+}
+
 data class AppPreferencesState(
+  val themePreset: AppThemePreset = AppThemePreset.CRIMSON_INK,
   val googleWebClientId: String = BuildConfig.GOOGLE_WEB_CLIENT_ID,
   val signedInEmail: String = "",
   val signedInDisplayName: String = "",
@@ -43,6 +71,7 @@ data class AppPreferencesState(
 class KomaVaultPreferences(private val context: Context) {
 
   private object Keys {
+    val THEME_PRESET = stringPreferencesKey("app_theme_preset")
     val GOOGLE_WEB_CLIENT_ID = stringPreferencesKey("google_web_client_id")
     val SIGNED_IN_EMAIL = stringPreferencesKey("signed_in_email")
     val SIGNED_IN_NAME = stringPreferencesKey("signed_in_display_name")
@@ -64,6 +93,7 @@ class KomaVaultPreferences(private val context: Context) {
   val stateFlow: Flow<AppPreferencesState> = context.komaVaultDataStore.data.map { prefs ->
     val savedClientId = prefs[Keys.GOOGLE_WEB_CLIENT_ID].orEmpty()
     AppPreferencesState(
+      themePreset = AppThemePreset.fromKey(prefs[Keys.THEME_PRESET]),
       googleWebClientId = savedClientId.ifBlank { BuildConfig.GOOGLE_WEB_CLIENT_ID },
       signedInEmail = prefs[Keys.SIGNED_IN_EMAIL].orEmpty(),
       signedInDisplayName = prefs[Keys.SIGNED_IN_NAME].orEmpty(),
@@ -84,6 +114,10 @@ class KomaVaultPreferences(private val context: Context) {
   }
 
   suspend fun current(): AppPreferencesState = stateFlow.first()
+
+  suspend fun setThemePreset(preset: AppThemePreset) {
+    context.komaVaultDataStore.edit { it[Keys.THEME_PRESET] = preset.storageKey }
+  }
 
   suspend fun saveGoogleWebClientId(clientId: String) {
     context.komaVaultDataStore.edit { it[Keys.GOOGLE_WEB_CLIENT_ID] = clientId.trim() }

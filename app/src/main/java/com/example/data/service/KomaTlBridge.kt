@@ -228,7 +228,7 @@ object KomaTlBridge {
 
     val imageDocs = folder.listFiles()
       .filter { it.isFile && ComicReaderEngine.isImageFilename(it.name) }
-      .sortedWith(compareBy(NaturalOrderComparator) { it.name.orEmpty() })
+      .sortedWith(compareBy(NaturalOrderComparator.PageNameComparator) { it.name.orEmpty() })
 
     if (imageDocs.isEmpty()) {
       throw IOException("No image pages found in this folder to send to KomaTL.")

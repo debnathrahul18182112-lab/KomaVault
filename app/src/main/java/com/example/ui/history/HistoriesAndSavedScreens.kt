@@ -135,12 +135,12 @@ fun HistoriesScreen(
           singleLine = true,
           shape = RoundedCornerShape(14.dp),
           colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Surface700,
-            unfocusedContainerColor = Surface700,
-            focusedBorderColor = Indigo400,
-            unfocusedBorderColor = Zinc800,
-            focusedTextColor = Zinc100,
-            unfocusedTextColor = Zinc100,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
           ),
           modifier = Modifier.fillMaxWidth(),
         )
@@ -151,14 +151,14 @@ fun HistoriesScreen(
           Text(
             text = "Recent Offline Reads",
             style = MaterialTheme.typography.titleSmall,
-            color = Zinc400,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
         items(filteredLocal, key = { "local_hist_${it.id}" }) { comic ->
           Surface(
-            color = Surface800,
+            color = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.large,
-            border = BorderStroke(1.dp, Zinc800),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
               .fillMaxWidth()
               .clip(MaterialTheme.shapes.large)
@@ -176,10 +176,10 @@ fun HistoriesScreen(
                 modifier = Modifier
                   .size(40.dp)
                   .clip(CircleShape)
-                  .background(Surface700),
+                  .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
               ) {
-                Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = Indigo400, modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
               }
               Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -271,12 +271,12 @@ fun SavedScreen(
           singleLine = true,
           shape = RoundedCornerShape(14.dp),
           colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Surface700,
-            unfocusedContainerColor = Surface700,
-            focusedBorderColor = Indigo400,
-            unfocusedBorderColor = Zinc800,
-            focusedTextColor = Zinc100,
-            unfocusedTextColor = Zinc100,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
           ),
           modifier = Modifier.fillMaxWidth(),
         )
@@ -287,14 +287,14 @@ fun SavedScreen(
           Text(
             text = "Pinned Reader Sources",
             style = MaterialTheme.typography.titleSmall,
-            color = Zinc400,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
         items(pinnedSites, key = { "pinned_${it.id}" }) { site ->
           Surface(
-            color = Surface800,
+            color = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.large,
-            border = BorderStroke(1.dp, Zinc800),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
               .fillMaxWidth()
               .clip(MaterialTheme.shapes.large)
@@ -357,9 +357,9 @@ private fun WebHistoryRowCard(
   onDelete: (() -> Unit)?,
 ) {
   Surface(
-    color = Surface800,
+    color = MaterialTheme.colorScheme.surface,
     shape = MaterialTheme.shapes.large,
-    border = BorderStroke(1.dp, Zinc800),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     modifier = Modifier
       .fillMaxWidth()
       .clip(MaterialTheme.shapes.large)
@@ -425,9 +425,9 @@ private fun EmptyStateCard(
   subtitle: String,
 ) {
   Surface(
-    color = Surface800,
+    color = MaterialTheme.colorScheme.surface,
     shape = MaterialTheme.shapes.extraLarge,
-    border = BorderStroke(1.dp, Zinc800),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     modifier = Modifier.fillMaxWidth(),
   ) {
     Column(
@@ -437,9 +437,9 @@ private fun EmptyStateCard(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Icon(icon, null, tint = Indigo400, modifier = Modifier.size(34.dp))
-      Text(title, style = MaterialTheme.typography.titleMedium, color = Zinc200, textAlign = TextAlign.Center)
-      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Zinc400, textAlign = TextAlign.Center)
+      Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+      Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
   }
 }

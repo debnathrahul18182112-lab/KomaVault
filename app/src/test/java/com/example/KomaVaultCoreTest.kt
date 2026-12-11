@@ -2,22 +2,30 @@ package com.example
 
 import com.example.data.local.SavedSiteEntity
 import com.example.data.local.SiteCategories
+import com.example.data.reader.ComicReaderEngine
 import com.example.data.reader.ImageCropUtil
 import com.example.data.reader.NaturalOrderComparator
 import com.example.data.reader.ReaderImagePipeline
 import com.example.data.reader.ReaderSpread
 import com.example.data.reader.ReaderZoomSpec
 import com.example.data.reader.SpreadLayoutPlanner
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import com.example.data.service.AdShieldEngine
 import com.example.data.service.AnimeMangaSiteFilter
 import com.example.data.service.GistSyncService
 import com.example.data.service.GitHubAssetDto
 import com.example.data.service.GitHubReleaseDto
 import com.example.data.service.GithubUpdaterService
+import com.example.data.prefs.AppThemePreset
 import com.example.data.service.KomaTlBridge
 import com.example.data.service.KomaVaultBackupPayload
 import com.example.data.service.RemoteManifestDto
 import com.example.data.service.UpdateDownloadState
+import com.example.ui.components.parseReleaseNoteBullets
 import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -370,5 +378,107 @@ class KomaVaultCoreTest {
     assertTrue(first.endsWith(".cbz"))
     assertEquals(first, repeat)
     assertNotEquals(first, different)
+  }
+
+  @Test
+  fun `app theme presets expose exactly three curated dark themes defaulting to crimson ink`() {
+    assertEquals(
+      listOf(
+        AppThemePreset.CRIMSON_INK,
+        AppThemePreset.OBSIDIAN_BLUE,
+        AppThemePreset.AMOLED_GHOST,
+      ),
+      AppThemePreset.entries,
+    )
+    assertEquals(AppThemePreset.CRIMSON_INK, AppThemePreset.fromKey(null))
+    assertEquals(AppThemePreset.CRIMSON_INK, AppThemePreset.fromKey("unknown"))
+    assertEquals(AppThemePreset.OBSIDIAN_BLUE, AppThemePreset.fromKey("obsidian_blue"))
+    assertEquals(AppThemePreset.AMOLED_GHOST, AppThemePreset.fromKey("AMOLED_GHOST"))
+  }
+
+  @Test
+  fun `release notes bullet parser strips leading bullet markers and blank lines cleanly`() {
+    val raw = """
+      - 3 curated dark themes
+      • Redesigned opaque Update Ready dialog
+
+      * Smooth progress bar animation
+    """.trimIndent()
+    assertEquals(
+      listOf(
+        "3 curated dark themes",
+        "Redesigned opaque Update Ready dialog",
+        "Smooth progress bar animation",
+      ),
+      parseReleaseNoteBullets(raw),
+    )
+  }
+
+  @Test
+  fun `page name comparator sorts mixed folders, case, zero-padded and unpadded pages strictly numerically`() {
+    val shuffled = listOf(
+      "ch1/100.jpg",
+      "ch1\\10.JPG",
+      "dir_z/2.png",
+      "dir_a/1.jpg",
+      "dir_b/1-2.jpg",
+      "00003.webp",
+      "00020.jpg",
+    )
+    assertEquals(
+      listOf(
+        "dir_a/1.jpg",
+        "dir_b/1-2.jpg",
+        "dir_z/2.png",
+        "00003.webp",
+        "ch1\\10.JPG",
+        "00020.jpg",
+        "ch1/100.jpg",
+      ),
+      shuffled.sortedWith(NaturalOrderComparator.PageNameComparator),
+    )
+  }
+
+  @Test
+  fun `zip entry indexer counts exact pages in natural order while ignoring macosx and hidden files`() {
+    val tmpZip = File.createTempFile("komavault_test_", ".cbz")
+    try {
+      ZipOutputStream(FileOutputStream(tmpZip)).use { zos ->
+        listOf(
+          "__MACOSX/vol1/._001.jpg",
+          "vol1/.DS_Store",
+          "vol1/._002.jpg",
+          "vol1/notes.txt",
+          "vol1/10.jpg",
+          "vol1/2.jpg",
+          "vol1/1.jpg",
+          "vol1/100.jpg",
+          "vol1/00003.png",
+        ).forEach { name ->
+          zos.putNextEntry(ZipEntry(name))
+          zos.write(byteArrayOf(1, 2, 3))
+          zos.closeEntry()
+        }
+      }
+
+      ZipFile(tmpZip).use { zf ->
+        val indexed = ComicReaderEngine.indexZipImageEntries(zf)
+        assertEquals(
+          listOf(
+            "vol1/1.jpg",
+            "vol1/2.jpg",
+            "vol1/00003.png",
+            "vol1/10.jpg",
+            "vol1/100.jpg",
+          ),
+          indexed,
+        )
+      }
+      assertFalse(ComicReaderEngine.isValidArchiveImageEntry("__MACOSX/001.jpg"))
+      assertFalse(ComicReaderEngine.isValidArchiveImageEntry("vol1/.hidden.jpg"))
+      assertTrue(ComicReaderEngine.isValidArchiveImageEntry("vol1/00001.jpg"))
+    } finally {
+      tmpZip.delete()
+    }
   }
 }

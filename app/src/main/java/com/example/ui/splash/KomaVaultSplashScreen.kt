@@ -150,6 +150,8 @@ fun KomaVaultSplashScreen(
   val logoShape = RoundedCornerShape(30.dp)
   val innerShape = RoundedCornerShape(28.dp)
 
+  val colorScheme = MaterialTheme.colorScheme
+
   Box(
     modifier = modifier
       .fillMaxSize()
@@ -158,11 +160,11 @@ fun KomaVaultSplashScreen(
         scaleX = overlayScale
         scaleY = overlayScale
       }
-      .background(Surface950)
+      .background(colorScheme.background)
       .testTag("komavault_splash_overlay"),
     contentAlignment = Alignment.Center,
   ) {
-    // Expanding radial crimson-indigo aura
+    // Expanding radial themed aura
     Box(
       modifier = Modifier
         .size(380.dp)
@@ -175,9 +177,9 @@ fun KomaVaultSplashScreen(
         .background(
           brush = Brush.radialGradient(
             colors = listOf(
-              CrimsonGlow.copy(alpha = 0.36f),
-              Indigo500.copy(alpha = 0.24f),
-              CrimsonDeep.copy(alpha = 0.10f),
+              colorScheme.primary.copy(alpha = 0.32f),
+              colorScheme.secondary.copy(alpha = 0.18f),
+              colorScheme.primary.copy(alpha = 0.08f),
               Color.Transparent,
             )
           )
@@ -201,15 +203,15 @@ fun KomaVaultSplashScreen(
             cameraDistance = 14f * density
           }
           .clip(logoShape)
-          .background(Surface950)
+          .background(colorScheme.background)
           .border(
             width = 2.dp,
             brush = Brush.linearGradient(
               colors = listOf(
-                CrimsonGlow.copy(alpha = 0.95f),
-                Indigo400.copy(alpha = 0.95f),
-                Sky400.copy(alpha = 0.75f),
-                CrimsonGlow.copy(alpha = 0.85f),
+                colorScheme.primary.copy(alpha = 0.95f),
+                colorScheme.secondary.copy(alpha = 0.90f),
+                colorScheme.primary.copy(alpha = 0.65f),
+                colorScheme.secondary.copy(alpha = 0.85f),
               )
             ),
             shape = logoShape,
@@ -225,8 +227,8 @@ fun KomaVaultSplashScreen(
               brush = Brush.linearGradient(
                 colors = listOf(
                   Color.Transparent,
-                  Color.White.copy(alpha = 0.32f),
-                  Indigo400.copy(alpha = 0.18f),
+                  Color.White.copy(alpha = 0.30f),
+                  colorScheme.primary.copy(alpha = 0.18f),
                   Color.Transparent,
                 ),
                 start = Offset(startX, 0f),
@@ -248,13 +250,13 @@ fun KomaVaultSplashScreen(
 
       Spacer(modifier = Modifier.height(24.dp))
 
-      // Slide-up Two-Tone Wordmark: Koma (#F4F4F5) + Vault (#818CF8)
+      // Slide-up Two-Tone Wordmark: Koma (onBackground) + Vault (primary)
       Text(
         text = buildAnnotatedString {
-          withStyle(SpanStyle(color = Zinc100, fontWeight = FontWeight.ExtraBold)) {
+          withStyle(SpanStyle(color = colorScheme.onBackground, fontWeight = FontWeight.ExtraBold)) {
             append("Koma")
           }
-          withStyle(SpanStyle(color = Indigo400, fontWeight = FontWeight.ExtraBold)) {
+          withStyle(SpanStyle(color = colorScheme.primary, fontWeight = FontWeight.ExtraBold)) {
             append("Vault")
           }
         },
@@ -269,7 +271,7 @@ fun KomaVaultSplashScreen(
 
       Spacer(modifier = Modifier.height(10.dp))
 
-      // Expanding Crimson-Indigo-Sky Gradient Accent Line
+      // Expanding Themed Gradient Accent Line
       Box(
         modifier = Modifier
           .width(164.dp)
@@ -283,9 +285,9 @@ fun KomaVaultSplashScreen(
             brush = Brush.horizontalGradient(
               colors = listOf(
                 Color.Transparent,
-                CrimsonGlow,
-                Indigo400,
-                Sky400,
+                colorScheme.primary,
+                colorScheme.secondary,
+                colorScheme.primary,
                 Color.Transparent,
               )
             )
@@ -301,7 +303,7 @@ fun KomaVaultSplashScreen(
           letterSpacing = 2.sp,
           fontWeight = FontWeight.SemiBold,
         ),
-        color = Zinc400,
+        color = colorScheme.onSurfaceVariant,
         modifier = Modifier
           .graphicsLayer {
             alpha = lineProgress.value

@@ -180,9 +180,9 @@ fun WebHubScreen(
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           Surface(
-            color = Surface800,
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Zinc800),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
           ) {
             Row(modifier = Modifier.padding(4.dp)) {
               SegmentPill(
@@ -201,9 +201,9 @@ fun WebHubScreen(
           }
 
           Surface(
-            color = Surface800,
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, Zinc800),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
               .clip(RoundedCornerShape(12.dp))
               .clickable(onClick = onJumpToLocalFolders)
@@ -218,13 +218,13 @@ fun WebHubScreen(
               Icon(
                 imageVector = Icons.Filled.FolderOpen,
                 contentDescription = stringResource(R.string.web_jump_folders),
-                tint = Sky400,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(16.dp),
               )
               Text(
                 text = stringResource(R.string.web_jump_folders),
                 style = MaterialTheme.typography.labelLarge,
-                color = Zinc200,
+                color = MaterialTheme.colorScheme.onSurface,
               )
             }
           }
@@ -259,13 +259,13 @@ fun WebHubScreen(
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-              focusedContainerColor = Surface700,
-              unfocusedContainerColor = Surface700,
-              focusedBorderColor = Indigo400,
-              unfocusedBorderColor = Zinc800,
-              focusedTextColor = Zinc100,
-              unfocusedTextColor = Zinc100,
-              cursorColor = Indigo400,
+              focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+              unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+              focusedBorderColor = MaterialTheme.colorScheme.primary,
+              unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+              focusedTextColor = MaterialTheme.colorScheme.onSurface,
+              unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+              cursorColor = MaterialTheme.colorScheme.primary,
             ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(
@@ -281,7 +281,7 @@ fun WebHubScreen(
           )
 
           Surface(
-            color = Blue500,
+            color = MaterialTheme.colorScheme.primary,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
               .size(54.dp)
@@ -296,7 +296,7 @@ fun WebHubScreen(
               Icon(
                 imageVector = Icons.Filled.Add,
                 contentDescription = stringResource(R.string.web_add_site_cd),
-                tint = Zinc100,
+                tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(26.dp),
               )
             }
@@ -314,9 +314,9 @@ fun WebHubScreen(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Surface(
-            color = if (adShieldEnabled) Emerald500.copy(alpha = 0.14f) else Surface700,
+            color = if (adShieldEnabled) Emerald500.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(50),
-            border = BorderStroke(1.dp, if (adShieldEnabled) Emerald500.copy(alpha = 0.4f) else Zinc800),
+            border = BorderStroke(1.dp, if (adShieldEnabled) Emerald500.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant),
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -326,13 +326,13 @@ fun WebHubScreen(
               Icon(
                 imageVector = Icons.Filled.Shield,
                 contentDescription = null,
-                tint = if (adShieldEnabled) Emerald400 else Zinc500,
+                tint = if (adShieldEnabled) Emerald400 else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(14.dp),
               )
               Text(
                 text = if (adShieldEnabled) "Shield ON" else "Shield OFF",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (adShieldEnabled) Emerald400 else Zinc400,
+                color = if (adShieldEnabled) Emerald400 else MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
           }
@@ -340,9 +340,9 @@ fun WebHubScreen(
           webCategories.forEach { category ->
             val selected = selectedCategory == category
             Surface(
-              color = if (selected) Blue500 else Surface700,
+              color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
               shape = RoundedCornerShape(50),
-              border = BorderStroke(1.dp, if (selected) Blue500 else Zinc800),
+              border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
               modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .clickable { selectedCategory = category }
@@ -351,7 +351,7 @@ fun WebHubScreen(
               Text(
                 text = category,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected) Zinc100 else Zinc400,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
               )
             }
@@ -477,9 +477,9 @@ fun WebHubScreen(
         item {
           Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = Surface800,
+            color = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.large,
-            border = BorderStroke(1.dp, Zinc800),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
           ) {
             if (bookmarkedChapters.isEmpty()) {
               Column(
@@ -577,8 +577,9 @@ private fun SegmentPill(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colorScheme = MaterialTheme.colorScheme
   Surface(
-    color = if (selected) Blue500 else Surface800,
+    color = if (selected) colorScheme.primary else colorScheme.surface,
     shape = RoundedCornerShape(10.dp),
     modifier = modifier
       .clip(RoundedCornerShape(10.dp))
@@ -587,7 +588,7 @@ private fun SegmentPill(
     Text(
       text = label,
       style = MaterialTheme.typography.labelLarge,
-      color = if (selected) Zinc100 else Zinc400,
+      color = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     )
   }
@@ -601,11 +602,12 @@ private fun ExpandableHubCard(
   onToggle: () -> Unit,
   content: @Composable () -> Unit,
 ) {
+  val colorScheme = MaterialTheme.colorScheme
   Surface(
     modifier = Modifier.fillMaxWidth(),
-    color = Surface800,
+    color = colorScheme.surface,
     shape = MaterialTheme.shapes.large,
-    border = BorderStroke(1.dp, Zinc800),
+    border = BorderStroke(1.dp, colorScheme.outlineVariant),
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
       Row(
@@ -624,16 +626,16 @@ private fun ExpandableHubCard(
           Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = Zinc200,
+            color = colorScheme.onSurface,
           )
           Surface(
-            color = Surface700,
+            color = colorScheme.surfaceVariant,
             shape = RoundedCornerShape(8.dp),
           ) {
             Text(
               text = countLabel,
               style = MaterialTheme.typography.labelSmall,
-              color = Zinc400,
+              color = colorScheme.onSurfaceVariant,
               modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             )
           }
@@ -641,12 +643,12 @@ private fun ExpandableHubCard(
         Icon(
           imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
           contentDescription = null,
-          tint = Zinc400,
+          tint = colorScheme.onSurfaceVariant,
         )
       }
       AnimatedVisibility(visible = expanded) {
         Column {
-          HorizontalDivider(color = Zinc800)
+          HorizontalDivider(color = colorScheme.outlineVariant)
           content()
         }
       }
@@ -775,13 +777,13 @@ private fun InstalledReaderRow(
       modifier = Modifier
         .size(40.dp)
         .clip(CircleShape)
-        .background(Surface700),
+        .background(MaterialTheme.colorScheme.surfaceVariant),
       contentAlignment = Alignment.Center,
     ) {
       Text(
         text = site.name.take(1).uppercase(),
         style = MaterialTheme.typography.titleMedium,
-        color = Indigo400,
+        color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold,
       )
     }
@@ -929,9 +931,10 @@ private fun AddEditSiteDialog(
   }
   val allSelected = SiteCategories.isAllSelected(selectedCategories)
 
+  val colorScheme = MaterialTheme.colorScheme
   AlertDialog(
     onDismissRequest = onDismiss,
-    containerColor = Surface800,
+    containerColor = colorScheme.surface,
     title = {
       Text(
         text = if (initialSite == null) {
@@ -939,7 +942,7 @@ private fun AddEditSiteDialog(
         } else {
           stringResource(R.string.web_dialog_edit_title)
         },
-        color = Zinc100,
+        color = colorScheme.onSurface,
       )
     },
     text = {
@@ -951,10 +954,10 @@ private fun AddEditSiteDialog(
           placeholder = { Text("e.g. MangaDex") },
           singleLine = true,
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Indigo400,
-            unfocusedBorderColor = Zinc700,
-            focusedTextColor = Zinc100,
-            unfocusedTextColor = Zinc100,
+            focusedBorderColor = colorScheme.primary,
+            unfocusedBorderColor = colorScheme.outlineVariant,
+            focusedTextColor = colorScheme.onSurface,
+            unfocusedTextColor = colorScheme.onSurface,
           ),
           modifier = Modifier.fillMaxWidth(),
         )
@@ -965,17 +968,17 @@ private fun AddEditSiteDialog(
           placeholder = { Text("https://example.com") },
           singleLine = true,
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Indigo400,
-            unfocusedBorderColor = Zinc700,
-            focusedTextColor = Zinc100,
-            unfocusedTextColor = Zinc100,
+            focusedBorderColor = colorScheme.primary,
+            unfocusedBorderColor = colorScheme.outlineVariant,
+            focusedTextColor = colorScheme.onSurface,
+            unfocusedTextColor = colorScheme.onSurface,
           ),
           modifier = Modifier.fillMaxWidth(),
         )
         Text(
           text = stringResource(R.string.web_field_category),
           style = MaterialTheme.typography.labelLarge,
-          color = Zinc400,
+          color = colorScheme.onSurfaceVariant,
         )
         FlowRow(
           modifier = Modifier.fillMaxWidth(),
@@ -1023,14 +1026,17 @@ private fun AddEditSiteDialog(
           }
         },
         enabled = url.isNotBlank() && selectedCategories.isNotEmpty(),
-        colors = ButtonDefaults.buttonColors(containerColor = Indigo600, contentColor = Zinc100),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = colorScheme.primary,
+          contentColor = colorScheme.onPrimary,
+        ),
       ) {
         Text(stringResource(R.string.action_save))
       }
     },
     dismissButton = {
       TextButton(onClick = onDismiss) {
-        Text(stringResource(R.string.action_cancel), color = Zinc400)
+        Text(stringResource(R.string.action_cancel), color = colorScheme.onSurfaceVariant)
       }
     },
   )
@@ -1043,10 +1049,11 @@ private fun CategorySelectChip(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colorScheme = MaterialTheme.colorScheme
   Surface(
-    color = if (selected) Blue500 else Surface700,
+    color = if (selected) colorScheme.primary else colorScheme.surfaceVariant,
     shape = RoundedCornerShape(10.dp),
-    border = BorderStroke(1.dp, if (selected) Blue500 else Zinc700),
+    border = BorderStroke(1.dp, if (selected) colorScheme.primary else colorScheme.outlineVariant),
     modifier = modifier
       .clip(RoundedCornerShape(10.dp))
       .clickable(onClick = onClick),
@@ -1060,14 +1067,14 @@ private fun CategorySelectChip(
         Icon(
           imageVector = Icons.Filled.Check,
           contentDescription = null,
-          tint = Zinc100,
+          tint = colorScheme.onPrimary,
           modifier = Modifier.size(14.dp),
         )
       }
       Text(
         text = label,
         style = MaterialTheme.typography.labelLarge,
-        color = if (selected) Zinc100 else Zinc400,
+        color = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
       )
     }
   }

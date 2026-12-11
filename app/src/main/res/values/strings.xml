@@ -78,6 +78,8 @@
     <string name="action_translate_in_komatl">Translate in KomaTL</string>
     <string name="komatl_not_installed">Install KomaTL to translate chapters to English</string>
     <string name="offline_rar5_title">Unsupported CBR Archive</string>
+    <string name="offline_page_load_failed">Page failed to load</string>
+    <string name="offline_page_tap_to_retry">Tap to Retry</string>
 
     <!-- Histories & Saved -->
     <string name="histories_title">Reading Histories</string>
@@ -89,6 +91,7 @@
     <string name="saved_empty_desc">Tap the bookmark icon while reading any web chapter to save it here.</string>
 
     <!-- Settings -->
+    <string name="settings_app_theme">App Theme</string>
     <string name="settings_account_sync">Account &amp; Cloud Sync</string>
     <string name="settings_google_signin">Sign in with Google</string>
     <string name="settings_google_signout">Log out</string>
@@ -103,7 +106,9 @@
     <string name="settings_check_updates">Check for Updates</string>
 
     <!-- Update Dialog -->
-    <string name="update_dialog_title">Update Available</string>
+    <string name="update_dialog_title">Update Ready</string>
+    <string name="update_inplace_badge">In-place • Keeps all data</string>
+    <string name="update_changelog_header">What\'s New</string>
     <string name="update_no_uninstall">Downloads &amp; installs directly in-app — no uninstall or browser needed</string>
     <string name="update_download_github">Update Now</string>
     <string name="update_downloading_status">Downloading update…</string>
@@ -112,5 +117,6 @@
     <string name="update_install_now">Install Update</string>
     <string name="update_retry_download">Retry</string>
     <string name="update_permission_hint">Enable "Allow from this source" for KomaVault to install updates directly in-app.</string>
-    <string name="update_later">Cancel</string>
+    <string name="update_later">Later</string>
+    <string name="update_cancel">Cancel</string>
 </resources>
