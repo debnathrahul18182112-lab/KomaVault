@@ -94,6 +94,14 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  override fun onResume() {
+    super.onResume()
+    EclipseRemoteManager.refresh(
+      context = applicationContext,
+      minIntervalMs = EclipseRemoteManager.RESUME_THROTTLE_MS,
+    )
+  }
+
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     handleIncomingIntent(intent)

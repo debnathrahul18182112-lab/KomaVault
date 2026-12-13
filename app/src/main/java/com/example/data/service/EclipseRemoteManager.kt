@@ -6,6 +6,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,21 +21,28 @@ import kotlinx.coroutines.withContext
  *
  * Uses built-in HttpURLConnection, org.json manual parsing, SharedPreferences caching,
  * and Kotlin Coroutines with zero external dependencies.
+ * Fetches from the GitHub Contents API first for 0-second CDN latency and automatically
+ * falls back to raw.githubusercontent.com on any non-200 response (e.g., HTTP 403 rate limit).
  */
 object EclipseRemoteManager {
 
   private const val APP_ID = "yomi"
   private const val PREFS_NAME = "yomi_eclipse_remote_prefs"
   private const val KEY_CACHED_JSON = "cached_apps_config_json"
-  private const val CONFIG_BASE_URL =
+  private const val GITHUB_API_CONTENTS_URL =
+    "https://api.github.com/repos/debnathrahul18182112-lab/Hikari-Deck/contents/remote-control/apps-config.json"
+  private const val RAW_FALLBACK_BASE_URL =
     "https://raw.githubusercontent.com/debnathrahul18182112-lab/Hikari-Deck/main/remote-control/apps-config.json"
+  private const val USER_AGENT = "EclipseCore-Android"
   private const val CONNECT_TIMEOUT_MS = 6_000
   private const val READ_TIMEOUT_MS = 6_000
   private const val MAX_RESPONSE_BYTES = 512 * 1024
+  const val RESUME_THROTTLE_MS = 15_000L
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val hydrated = AtomicBoolean(false)
   private val refreshInFlight = AtomicBoolean(false)
+  private val lastRefreshAttemptMs = AtomicLong(0L)
 
   private val _config = MutableStateFlow(AppRemoteConfig())
   val config: StateFlow<AppRemoteConfig> = _config.asStateFlow()
@@ -64,11 +72,17 @@ object EclipseRemoteManager {
   /**
    * Triggers a non-blocking background refresh on Dispatchers.IO.
    * Hydrates cached config immediately first and falls back safely if offline or malformed.
+   * Pass [minIntervalMs] (e.g., [RESUME_THROTTLE_MS]) to throttle frequent lifecycle calls.
    */
-  fun refresh(context: Context) {
+  fun refresh(context: Context, minIntervalMs: Long = 0L) {
     val appContext = context.applicationContext
     hydrate(appContext)
+    val now = System.currentTimeMillis()
+    if (minIntervalMs > 0L && now - lastRefreshAttemptMs.get() < minIntervalMs) {
+      return
+    }
     if (!refreshInFlight.compareAndSet(false, true)) return
+    lastRefreshAttemptMs.set(now)
     _isRefreshing.value = true
     scope.launch {
       try {
@@ -87,6 +101,7 @@ object EclipseRemoteManager {
     val appContext = context.applicationContext
     hydrate(appContext)
     if (!refreshInFlight.compareAndSet(false, true)) return@withContext false
+    lastRefreshAttemptMs.set(System.currentTimeMillis())
     _isRefreshing.value = true
     try {
       refreshInternal(appContext)
@@ -119,19 +134,45 @@ object EclipseRemoteManager {
   }
 
   private fun fetchConfigJson(): String? {
+    // 1. Primary: GitHub Contents API (0-second CDN delay)
+    val apiRaw = fetchUrl(
+      urlString = GITHUB_API_CONTENTS_URL,
+      acceptHeader = "application/vnd.github.raw+json",
+      requireExactHttp200 = true,
+    )
+    if (!apiRaw.isNullOrBlank()) {
+      return apiRaw
+    }
+
+    // 2. Fallback: raw.githubusercontent.com with cache-buster (e.g., on HTTP 403 rate limit)
+    return fetchUrl(
+      urlString = "$RAW_FALLBACK_BASE_URL?t=${System.currentTimeMillis()}",
+      acceptHeader = "application/json",
+      requireExactHttp200 = false,
+    )
+  }
+
+  private fun fetchUrl(
+    urlString: String,
+    acceptHeader: String,
+    requireExactHttp200: Boolean,
+  ): String? {
     var connection: HttpURLConnection? = null
     return try {
-      val url = URL("$CONFIG_BASE_URL?t=${System.currentTimeMillis()}")
+      val url = URL(urlString)
       connection = (url.openConnection() as? HttpURLConnection) ?: return null
       connection.requestMethod = "GET"
       connection.connectTimeout = CONNECT_TIMEOUT_MS
       connection.readTimeout = READ_TIMEOUT_MS
       connection.useCaches = false
       connection.instanceFollowRedirects = true
-      connection.setRequestProperty("Accept", "application/json")
+      connection.setRequestProperty("Accept", acceptHeader)
       connection.setRequestProperty("Cache-Control", "no-cache")
+      connection.setRequestProperty("User-Agent", USER_AGENT)
 
-      if (connection.responseCode !in 200..299) return null
+      val code = connection.responseCode
+      val ok = if (requireExactHttp200) code == HttpURLConnection.HTTP_OK else code in 200..299
+      if (!ok) return null
 
       connection.inputStream.use { input ->
         val buffer = ByteArrayOutputStream()
