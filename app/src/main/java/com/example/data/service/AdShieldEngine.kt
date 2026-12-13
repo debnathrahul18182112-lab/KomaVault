@@ -305,14 +305,71 @@ object AdShieldEngine {
     return false
   }
 
+  @Volatile
+  private var cachedRemoteCsv: String = ""
+
+  @Volatile
+  private var cachedRemoteDomains: Set<String> = emptySet()
+
   /**
-   * Layer 2: Fast O(1) suffix host match against built-in + user-blocked domains.
+   * Parses a comma-separated list of remote ad/popup domains from Eclipse Core
+   * (trims whitespace, lowercases, strips optional scheme/path/leading dots/www, ignores blanks).
+   */
+  fun parseRemoteBlockedDomains(rawCsv: String): Set<String> {
+    if (rawCsv.isBlank()) return emptySet()
+    val result = HashSet<String>()
+    for (token in rawCsv.split(',')) {
+      val normalized = token
+        .trim()
+        .lowercase(Locale.US)
+        .removePrefix("https://")
+        .removePrefix("http://")
+        .substringBefore('/')
+        .trimStart('.')
+        .removePrefix("www.")
+      if (normalized.isNotBlank()) {
+        result.add(normalized)
+      }
+    }
+    return result
+  }
+
+  /**
+   * Thread-safe memoized lookup for [parseRemoteBlockedDomains] so WebView IO threads
+   * react immediately to EclipseRemoteManager updates without re-splitting CSV on every request.
+   */
+  fun getCachedRemoteBlockedDomains(rawCsv: String): Set<String> {
+    if (rawCsv == cachedRemoteCsv) return cachedRemoteDomains
+    val parsed = parseRemoteBlockedDomains(rawCsv)
+    cachedRemoteDomains = parsed
+    cachedRemoteCsv = rawCsv
+    return parsed
+  }
+
+  /**
+   * Returns a merged domain set combining Yomi's built-in ad-block defaults with remote Eclipse domains.
+   */
+  fun mergedBlockedDomains(remoteCsv: String): Set<String> {
+    val remote = getCachedRemoteBlockedDomains(remoteCsv)
+    if (remote.isEmpty()) return builtInAdDomains
+    return HashSet<String>(builtInAdDomains.size + remote.size).apply {
+      addAll(builtInAdDomains)
+      addAll(remote)
+    }
+  }
+
+  /**
+   * Layer 2: Fast O(1) suffix host match against built-in, user-blocked, and Eclipse remote domains.
+   * When [strictBlockingEnabled] is false, extra strict URL heuristic blocking is bypassed while
+   * merged domain rules remain active.
    */
   fun shouldBlockRequest(
     requestUrl: String,
     pageDomain: String,
     customBlockedDomains: Set<String>,
     whitelistedDomains: Set<String>,
+    remoteBlockedDomains: Set<String> = emptySet(),
+    strictBlockingEnabled: Boolean = true,
   ): Boolean {
     if (isDomainWhitelisted(pageDomain, whitelistedDomains)) return false
     val host = extractDomain(requestUrl)
@@ -322,13 +379,19 @@ object AdShieldEngine {
     // Check exact host and all parent suffixes in O(labels)
     var candidate = host
     while (candidate.isNotEmpty()) {
-      if (candidate in builtInAdDomains || candidate in customBlockedDomains) {
+      if (
+        candidate in builtInAdDomains ||
+        candidate in customBlockedDomains ||
+        candidate in remoteBlockedDomains
+      ) {
         return true
       }
       val dot = candidate.indexOf('.')
       if (dot == -1) break
       candidate = candidate.substring(dot + 1)
     }
+
+    if (!strictBlockingEnabled) return false
 
     val lowerUrl = requestUrl.lowercase(Locale.US)
     return suspiciousRedirectTokens.any { lowerUrl.contains(it) }
@@ -343,6 +406,8 @@ object AdShieldEngine {
     shieldActive: Boolean,
     customBlockedDomains: Set<String>,
     whitelistedDomains: Set<String>,
+    remoteBlockedDomains: Set<String> = emptySet(),
+    strictBlockingEnabled: Boolean = true,
   ): Boolean {
     val scheme = extractScheme(targetUrl) ?: return true
 
@@ -359,6 +424,8 @@ object AdShieldEngine {
       pageDomain = currentPageDomain,
       customBlockedDomains = customBlockedDomains,
       whitelistedDomains = whitelistedDomains,
+      remoteBlockedDomains = remoteBlockedDomains,
+      strictBlockingEnabled = strictBlockingEnabled,
     )
   }
 
@@ -374,10 +441,7 @@ object AdShieldEngine {
 
   fun emptyBlockedResponse(): WebResourceResponse = WebResourceResponse(
     "text/plain",
-    "UTF-8",
-    204,
-    "No Content",
-    mapOf("Access-Control-Allow-Origin" to "*"),
+    "utf-8",
     ByteArrayInputStream(ByteArray(0)),
   )
 

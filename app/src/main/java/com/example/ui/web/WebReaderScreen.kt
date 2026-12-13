@@ -87,6 +87,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -94,6 +95,7 @@ import com.example.R
 import com.example.data.local.BlockedDomainEntity
 import com.example.data.service.AdShieldEngine
 import com.example.data.service.AnimeMangaSiteFilter
+import com.example.data.service.EclipseRemoteManager
 import com.example.ui.theme.Amber400
 import com.example.ui.theme.Emerald400
 import com.example.ui.theme.Emerald500
@@ -156,6 +158,11 @@ fun WebReaderScreen(
 
   val effectiveFullScreen = isFullScreen && blockedNonAnimeUrl == null
 
+  val remoteConfig by EclipseRemoteManager.config.collectAsStateWithLifecycle()
+  val remoteStrictAdblockEnabled = remember(remoteConfig) {
+    EclipseRemoteManager.isFeatureEnabled("enable_adblock_strict", true)
+  }
+
   val customBlockedSet = remember(domainRules) {
     domainRules.filter { !it.isWhitelisted }.map { it.domain }.toHashSet()
   }
@@ -167,10 +174,12 @@ fun WebReaderScreen(
     AdShieldEngine.isDomainWhitelisted(currentDomain, whitelistedSet)
   }
   val isShieldEffective = globalShieldEnabled && !isCurrentDomainWhitelisted
+  val isStrictJsShieldEffective = isShieldEffective && remoteStrictAdblockEnabled
   val isBookmarked = currentUrl in bookmarkedUrls
 
   val shieldEffectiveRef by rememberUpdatedState(isShieldEffective)
   val customBlockedRef by rememberUpdatedState(customBlockedSet)
+  val remoteStrictRef by rememberUpdatedState(remoteStrictAdblockEnabled)
   val whitelistedRef by rememberUpdatedState(whitelistedSet)
   val currentDomainRef by rememberUpdatedState(currentDomain)
   val allowedUserDomainsRef by rememberUpdatedState(allowedUserDomains)
@@ -232,15 +241,15 @@ fun WebReaderScreen(
     }
   }
 
-  // Keep zero-flash document-start JS shield in sync with global/per-domain shield state
-  LaunchedEffect(webViewRef, isShieldEffective) {
+  // Keep zero-flash document-start JS shield in sync with global/per-domain shield & Eclipse remote strict flag
+  LaunchedEffect(webViewRef, isStrictJsShieldEffective) {
     val wv = webViewRef ?: return@LaunchedEffect
-    if (isShieldEffective == docStartShieldActive) return@LaunchedEffect
+    if (isStrictJsShieldEffective == docStartShieldActive) return@LaunchedEffect
     docStartScriptHandler?.let { handler ->
       runCatching { handler.remove() }
       docStartScriptHandler = null
     }
-    if (isShieldEffective &&
+    if (isStrictJsShieldEffective &&
       WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
     ) {
       docStartScriptHandler = runCatching {
@@ -435,7 +444,7 @@ fun WebReaderScreen(
               }
 
               // Layer 1: Zero-flash document-start JavaScript registered BEFORE first loadUrl
-              if (isShieldEffective &&
+              if (isStrictJsShieldEffective &&
                 WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
               ) {
                 val handler = runCatching {
@@ -470,38 +479,50 @@ fun WebReaderScreen(
           }
 
           webViewClient = object : WebViewClient() {
-            // Layer 2: Network Request Blocker (EasyList / Brave Shields + custom blocklist)
+            // Layer 2: Network Request Blocker (Built-in + User + Live Eclipse Remote Domains)
             override fun shouldInterceptRequest(
               view: WebView?,
               request: WebResourceRequest?,
             ): WebResourceResponse? {
               val reqUrl = request?.url?.toString() ?: return null
+              val liveStrictEnabled = EclipseRemoteManager.isFeatureEnabled("enable_adblock_strict", true)
+              val liveRemoteDomains = AdShieldEngine.getCachedRemoteBlockedDomains(
+                EclipseRemoteManager.getVar("blocked_ad_domains", ""),
+              )
               if (shieldEffectiveRef &&
                 AdShieldEngine.shouldBlockRequest(
                   requestUrl = reqUrl,
                   pageDomain = currentDomainRef,
                   customBlockedDomains = customBlockedRef,
                   whitelistedDomains = whitelistedRef,
+                  remoteBlockedDomains = liveRemoteDomains,
+                  strictBlockingEnabled = liveStrictEnabled,
                 )
               ) {
-                blockedCount++
+                view?.post { blockedCount++ }
                 return AdShieldEngine.emptyBlockedResponse()
               }
               return super.shouldInterceptRequest(view, request)
             }
 
-            // Layer 3: Strict Popup/Redirect Guard + Anime/Manga-Only Main-Frame Filter
+            // Layer 3: Strict Popup/Redirect Guard + Live Eclipse Remote Domains + Anime/Manga-Only Filter
             override fun shouldOverrideUrlLoading(
               view: WebView?,
               request: WebResourceRequest?,
             ): Boolean {
               val targetUrl = request?.url?.toString() ?: return true
+              val liveStrictEnabled = EclipseRemoteManager.isFeatureEnabled("enable_adblock_strict", true)
+              val liveRemoteDomains = AdShieldEngine.getCachedRemoteBlockedDomains(
+                EclipseRemoteManager.getVar("blocked_ad_domains", ""),
+              )
               val adBlocked = AdShieldEngine.shouldBlockNavigation(
                 targetUrl = targetUrl,
                 currentPageDomain = currentDomainRef,
                 shieldActive = shieldEffectiveRef,
                 customBlockedDomains = customBlockedRef,
                 whitelistedDomains = whitelistedRef,
+                remoteBlockedDomains = liveRemoteDomains,
+                strictBlockingEnabled = liveStrictEnabled,
               )
               if (adBlocked) {
                 blockedCount++
@@ -558,7 +579,7 @@ fun WebReaderScreen(
                 pageTitle = title
                 onRecordHistory(url, title)
               }
-              if (shieldEffectiveRef) {
+              if (shieldEffectiveRef && remoteStrictRef) {
                 view?.evaluateJavascript(AdShieldEngine.cosmeticAdHiderScript, null)
               }
               runCatching { CookieManager.getInstance().flush() }

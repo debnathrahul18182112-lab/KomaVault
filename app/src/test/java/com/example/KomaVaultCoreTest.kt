@@ -547,4 +547,68 @@ class KomaVaultCoreTest {
     assertFalse(EclipseRemoteConfigParser.isSafeWebUrl("file:///etc/passwd"))
     assertFalse(EclipseRemoteConfigParser.isSafeWebUrl("intent://scan/#Intent;end"))
   }
+
+  @Test
+  fun `ad shield merges eclipse remote domains and respects enable_adblock_strict toggle`() {
+    val parsed = AdShieldEngine.parseRemoteBlockedDomains(
+      "  BadAds.COM, , popup.net , .tracker.io , https://www.evilpop.org/redirect ",
+    )
+    assertEquals(setOf("badads.com", "popup.net", "tracker.io", "evilpop.org"), parsed)
+
+    // Exact and subdomain suffix matching against remote domains
+    assertTrue(
+      AdShieldEngine.shouldBlockRequest(
+        requestUrl = "https://cdn.badads.com/banner.js",
+        pageDomain = "comix.to",
+        customBlockedDomains = emptySet(),
+        whitelistedDomains = emptySet(),
+        remoteBlockedDomains = parsed,
+        strictBlockingEnabled = true,
+      )
+    )
+    assertTrue(
+      AdShieldEngine.shouldBlockNavigation(
+        targetUrl = "https://jump.popup.net/offer",
+        currentPageDomain = "comix.to",
+        shieldActive = true,
+        customBlockedDomains = emptySet(),
+        whitelistedDomains = emptySet(),
+        remoteBlockedDomains = parsed,
+        strictBlockingEnabled = false,
+      )
+    )
+    // Built-in defaults stay intact even when remote domains are merged
+    assertTrue(
+      AdShieldEngine.shouldBlockRequest(
+        requestUrl = "https://scripts.popads.net/loader.js",
+        pageDomain = "comix.to",
+        customBlockedDomains = emptySet(),
+        whitelistedDomains = emptySet(),
+        remoteBlockedDomains = parsed,
+        strictBlockingEnabled = false,
+      )
+    )
+    // Extra strict URL token heuristic is blocked when strict=true and bypassed when strict=false
+    val heuristicUrl = "https://neutral-cdn.example/scripts/popunder.js"
+    assertTrue(
+      AdShieldEngine.shouldBlockRequest(
+        requestUrl = heuristicUrl,
+        pageDomain = "comix.to",
+        customBlockedDomains = emptySet(),
+        whitelistedDomains = emptySet(),
+        remoteBlockedDomains = parsed,
+        strictBlockingEnabled = true,
+      )
+    )
+    assertFalse(
+      AdShieldEngine.shouldBlockRequest(
+        requestUrl = heuristicUrl,
+        pageDomain = "comix.to",
+        customBlockedDomains = emptySet(),
+        whitelistedDomains = emptySet(),
+        remoteBlockedDomains = parsed,
+        strictBlockingEnabled = false,
+      )
+    )
+  }
 }
