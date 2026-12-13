@@ -70,12 +70,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.SavedSiteEntity
 import com.example.data.local.SiteCategories
 import com.example.data.local.WebHistoryEntity
 import com.example.data.service.AdShieldEngine
+import com.example.data.service.EclipseRemoteManager
 import com.example.ui.components.CategoryBadge
+import com.example.ui.components.RemoteBannerCard
 import com.example.ui.theme.Amber400
 import com.example.ui.theme.Blue500
 import com.example.ui.theme.Emerald400
@@ -151,6 +154,15 @@ fun WebHubScreen(
   var editingSite by remember { mutableStateOf<SavedSiteEntity?>(null) }
   var showAddSiteDialog by remember { mutableStateOf(false) }
 
+  val remoteConfig by EclipseRemoteManager.config.collectAsStateWithLifecycle()
+  val remoteBanner = remoteConfig.banner
+  var bannerDismissed by rememberSaveable(
+    remoteBanner.title,
+    remoteBanner.message,
+    remoteBanner.severity,
+    remoteBanner.actionUrl,
+  ) { mutableStateOf(false) }
+
   val installedDomains = remember(savedSites) {
     savedSites.map { AdShieldEngine.extractDomain(it.url) }.filter { it.isNotBlank() }.toHashSet()
   }
@@ -172,6 +184,15 @@ fun WebHubScreen(
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+      if (remoteBanner.enabled && !bannerDismissed) {
+        item(key = "eclipse_remote_banner") {
+          RemoteBannerCard(
+            banner = remoteBanner,
+            onDismiss = { bannerDismissed = true },
+          )
+        }
+      }
+
       // Top Segmented Controls: Sources | Saved + quick jump to Folders
       item {
         Row(

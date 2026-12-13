@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -107,6 +108,8 @@ fun SettingsScreen(
   onToggleAutoCropBorders: (Boolean) -> Unit,
   onToggleDualPageInLandscape: (Boolean) -> Unit,
   onCheckForUpdates: () -> Unit,
+  enabledLabsCount: Int = 0,
+  onOpenDynamicLabs: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var gistTokenInput by rememberSaveable { mutableStateOf(prefs.gistToken) }
@@ -639,6 +642,50 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(6.dp))
               }
               Text(stringResource(R.string.settings_check_updates))
+            }
+          }
+        }
+      }
+
+      // 6. Dynamic Labs (shown only when Eclipse Core has enabled dynamic modules)
+      if (enabledLabsCount > 0) {
+        item(key = "settings_dynamic_labs") {
+          SettingsSectionCard(title = stringResource(R.string.settings_labs_title)) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_labs_entry_card"),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = stringResource(R.string.settings_labs_subtitle),
+                  style = MaterialTheme.typography.titleSmall,
+                  color = colorScheme.onSurface,
+                )
+                Text(
+                  text = if (enabledLabsCount == 1) "1 active module" else "$enabledLabsCount active modules",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = colorScheme.primary,
+                )
+              }
+              Spacer(modifier = Modifier.width(12.dp))
+              Button(
+                onClick = onOpenDynamicLabs,
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = colorScheme.primary,
+                  contentColor = colorScheme.onPrimary,
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .testTag("settings_open_labs_button"),
+              ) {
+                Icon(Icons.Filled.Science, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_labs_open))
+              }
             }
           }
         }

@@ -119,4 +119,19 @@
     <string name="update_permission_hint">Enable "Allow from this source" for Yomi to install updates directly in-app.</string>
     <string name="update_later">Later</string>
     <string name="update_cancel">Cancel</string>
+
+    <!-- Eclipse Core Remote Control & Dynamic Labs -->
+    <string name="remote_banner_open_link">Learn More</string>
+    <string name="remote_maintenance_title">Scheduled Maintenance</string>
+    <string name="remote_maintenance_default_message">Yomi is temporarily unavailable while maintenance is in progress. Please check back shortly.</string>
+    <string name="remote_maintenance_retry">Retry</string>
+    <string name="remote_maintenance_checking">Checking…</string>
+    <string name="settings_labs_title">Labs</string>
+    <string name="settings_labs_subtitle">Experimental modules and interactive tools</string>
+    <string name="settings_labs_open">Open Labs</string>
+    <string name="labs_mode_url">Web Module</string>
+    <string name="labs_mode_inline">Mini Module</string>
+    <string name="labs_empty_title">No Active Labs</string>
+    <string name="labs_empty_desc">No experimental modules are enabled right now.</string>
+    <string name="labs_invalid_url">This module URL is not supported.</string>
 </resources>

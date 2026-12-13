@@ -16,6 +16,7 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import com.example.data.service.AdShieldEngine
 import com.example.data.service.AnimeMangaSiteFilter
+import com.example.data.service.EclipseRemoteConfigParser
 import com.example.data.service.GistSyncService
 import com.example.data.service.GitHubAssetDto
 import com.example.data.service.GitHubReleaseDto
@@ -480,5 +481,70 @@ class KomaVaultCoreTest {
     } finally {
       tmpZip.delete()
     }
+  }
+
+  @Test
+  fun `eclipse remote config parser handles yomi payload and blocks unsafe url schemes`() {
+    val rawJson = """
+      {
+        "apps": {
+          "yomi": {
+            "maintenanceMode": false,
+            "maintenanceMessage": "Back soon",
+            "banner": {
+              "enabled": true,
+              "title": "New Feature",
+              "message": "Try Labs in Settings",
+              "severity": "warning",
+              "actionUrl": "https://example.com/notes"
+            },
+            "featureFlags": {
+              "experimental_reader": true,
+              "beta_sync": false
+            },
+            "remoteVars": {
+              "welcome_copy": "Hello Yomi"
+            },
+            "dynamicModules": [
+              {
+                "id": "changelog",
+                "title": "Changelog",
+                "description": "Latest updates",
+                "enabled": true,
+                "mode": "url",
+                "content": "https://example.com/changelog"
+              },
+              {
+                "id": "mini_tool",
+                "title": "Mini Tool",
+                "description": "Inline widget",
+                "enabled": true,
+                "mode": "inline_html",
+                "content": "<h1>Hello</h1>"
+              }
+            ]
+          }
+        }
+      }
+    """.trimIndent()
+
+    val parsed = EclipseRemoteConfigParser.parseAppConfig(rawJson, "yomi")
+    assertTrue(parsed != null)
+    assertFalse(parsed!!.maintenanceMode)
+    assertEquals("Back soon", parsed.maintenanceMessage)
+    assertTrue(parsed.banner.enabled)
+    assertEquals("warning", parsed.banner.severity)
+    assertEquals(true, parsed.featureFlags["experimental_reader"])
+    assertEquals(false, parsed.featureFlags["beta_sync"])
+    assertEquals("Hello Yomi", parsed.remoteVars["welcome_copy"])
+    assertEquals(2, parsed.dynamicModules.size)
+    assertEquals("url", parsed.dynamicModules[0].mode)
+    assertEquals("inline_html", parsed.dynamicModules[1].mode)
+
+    assertEquals(null, EclipseRemoteConfigParser.parseAppConfig("{invalid json", "yomi"))
+    assertTrue(EclipseRemoteConfigParser.isSafeWebUrl("https://example.com/page"))
+    assertFalse(EclipseRemoteConfigParser.isSafeWebUrl("javascript:alert(1)"))
+    assertFalse(EclipseRemoteConfigParser.isSafeWebUrl("file:///etc/passwd"))
+    assertFalse(EclipseRemoteConfigParser.isSafeWebUrl("intent://scan/#Intent;end"))
   }
 }

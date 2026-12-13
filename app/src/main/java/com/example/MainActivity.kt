@@ -43,15 +43,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.service.AdShieldEngine
+import com.example.data.service.EclipseRemoteManager
 import com.example.data.service.GithubUpdaterService
 import com.example.data.service.KomaTlBridge
 import com.example.ui.ActiveReader
 import com.example.ui.KomaTab
 import com.example.ui.KomaVaultViewModel
+import com.example.ui.components.DynamicLabsScreen
 import com.example.ui.components.KomaVaultFloatingDock
 import com.example.ui.components.KomaVaultNavigationRail
 import com.example.ui.components.KomaVaultTopBar
 import com.example.ui.components.KomaVaultUpdateDialog
+import com.example.ui.components.MaintenanceGate
 import com.example.ui.history.HistoriesScreen
 import com.example.ui.history.SavedScreen
 import com.example.ui.local.LocalLibraryScreen
@@ -78,12 +81,15 @@ class MainActivity : ComponentActivity() {
       statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
     )
+    EclipseRemoteManager.refresh(applicationContext)
     handleIncomingIntent(intent)
 
     setContent {
       val prefs by viewModel.prefs.collectAsStateWithLifecycle()
       KomaVaultTheme(themePreset = prefs.themePreset) {
-        KomaVaultApp(viewModel = viewModel)
+        MaintenanceGate {
+          KomaVaultApp(viewModel = viewModel)
+        }
       }
     }
   }
@@ -154,7 +160,12 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
   val scope = rememberCoroutineScope()
   val snackbarHostState = remember { SnackbarHostState() }
   var showSplash by rememberSaveable { mutableStateOf(true) }
+  var showDynamicLabs by rememberSaveable { mutableStateOf(false) }
 
+  val remoteConfig by EclipseRemoteManager.config.collectAsStateWithLifecycle()
+  val enabledLabsCount = remember(remoteConfig.dynamicModules) {
+    remoteConfig.dynamicModules.count { it.enabled }
+  }
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
   val activeReader by viewModel.activeReader.collectAsStateWithLifecycle()
   val offlineSession by viewModel.offlineSession.collectAsStateWithLifecycle()
@@ -478,6 +489,8 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
                     onToggleAutoCropBorders = { viewModel.setAutoCropBorders(it) },
                     onToggleDualPageInLandscape = { viewModel.setDualPageInLandscape(it) },
                     onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
+                    enabledLabsCount = enabledLabsCount,
+                    onOpenDynamicLabs = { showDynamicLabs = true },
                   )
                 }
 
@@ -529,6 +542,13 @@ fun KomaVaultApp(viewModel: KomaVaultViewModel) {
         onInstallApk = { apkFile -> requestInstallApk(apkFile) },
         onCancelDownload = { viewModel.cancelInAppUpdateDownload() },
         onDismiss = { viewModel.dismissUpdateDialog() },
+      )
+    }
+
+    if (showDynamicLabs && activeReader is ActiveReader.None) {
+      DynamicLabsScreen(
+        modules = remoteConfig.dynamicModules,
+        onClose = { showDynamicLabs = false },
       )
     }
 
