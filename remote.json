@@ -1,6 +1,7 @@
 {
-  "latestVersion": "2.2.0",
-  "latestVersionCode": 17,
-  "releaseNotes": "- Added offline-first Eclipse Core Remote Control & Dynamic Labs module for instant feature flags, remote variables, severity-tinted home banners, and maintenance gate support without needing an APK update\n- Added Dynamic Labs in Settings when remote modules are active, with a sandboxed in-app WebView supporting both URL and inline HTML mini-modules\n- Seamless in-place upgrade preserving your offline library, reading history, Google Sign-In, Kana integration, and shared GitHub Gist sync",
-  "downloadUrl": "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest/download/KomaVault-latest.apk"
+  "latestVersion": "2.2.1",
+  "latestVersionCode": 20,
+  "releaseNotes": "- Migrated GitHub release updater and Eclipse Core Remote Control endpoints to @eclipse-lab-dev for faster updates and remote config sync\n- Updated developer credit and Hikari Deck links in Settings\n- Seamless in-place upgrade preserving your offline library, reading history, Google Sign-In, Kana integration, and shared GitHub Gist sync",
+  "downloadUrl": "https://github.com/eclipse-lab-dev/KomaVault/releases/latest/download/Yomi-latest.apk",
+  "apkUrl": "https://github.com/eclipse-lab-dev/KomaVault/releases/latest/download/Yomi-latest.apk"
 }

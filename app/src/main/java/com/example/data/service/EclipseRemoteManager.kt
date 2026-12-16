@@ -30,9 +30,9 @@ object EclipseRemoteManager {
   private const val PREFS_NAME = "yomi_eclipse_remote_prefs"
   private const val KEY_CACHED_JSON = "cached_apps_config_json"
   private const val GITHUB_API_CONTENTS_URL =
-    "https://api.github.com/repos/debnathrahul18182112-lab/Hikari-Deck/contents/remote-control/apps-config.json"
+    "https://api.github.com/repos/eclipse-lab-dev/Hikari-Deck/contents/remote-control/apps-config.json"
   private const val RAW_FALLBACK_BASE_URL =
-    "https://raw.githubusercontent.com/debnathrahul18182112-lab/Hikari-Deck/main/remote-control/apps-config.json"
+    "https://raw.githubusercontent.com/eclipse-lab-dev/Hikari-Deck/main/remote-control/apps-config.json"
   private const val USER_AGENT = "EclipseCore-Android"
   private const val CONNECT_TIMEOUT_MS = 6_000
   private const val READ_TIMEOUT_MS = 6_000

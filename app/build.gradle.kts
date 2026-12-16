@@ -16,8 +16,8 @@ android {
     applicationId = "com.rahuldebnath.komavault"
     minSdk = 26
     targetSdk = 36
-    versionCode = 19
-    versionName = "2.2.0"
+    versionCode = 20
+    versionName = "2.2.1"
 
     buildConfigField(
       "String",

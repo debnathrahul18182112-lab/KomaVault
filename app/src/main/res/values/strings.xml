@@ -134,4 +134,11 @@
     <string name="labs_empty_title">No Active Labs</string>
     <string name="labs_empty_desc">No experimental modules are enabled right now.</string>
     <string name="labs_invalid_url">This module URL is not supported.</string>
+
+    <!-- About -->
+    <string name="settings_about_section">About Yomi</string>
+    <string name="settings_about_credit">Built by Rahul Debnath • @eclipse-lab-dev</string>
+    <string name="settings_about_github_profile">GitHub (@eclipse-lab-dev)</string>
+    <string name="settings_about_source_repo">Source Repository</string>
+    <string name="settings_about_hikari_deck">Hikari Deck Hub</string>
 </resources>

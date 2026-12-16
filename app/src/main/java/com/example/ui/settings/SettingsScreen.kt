@@ -1,5 +1,8 @@
 package com.example.ui.settings
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -24,14 +27,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sync
@@ -62,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -121,6 +129,7 @@ fun SettingsScreen(
     gistIdInput = prefs.gistId
   }
 
+  val context = LocalContext.current
   val colorScheme = MaterialTheme.colorScheme
   val fieldColors = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = colorScheme.surfaceVariant,
@@ -602,7 +611,7 @@ fun SettingsScreen(
         }
       }
 
-      // 5. App Updates (Locked to debnathrahul18182112-lab/KomaVault)
+      // 5. App Updates (Locked to eclipse-lab-dev/KomaVault)
       item {
         SettingsSectionCard(title = stringResource(R.string.settings_updates_section)) {
           Row(
@@ -690,7 +699,135 @@ fun SettingsScreen(
           }
         }
       }
+
+      // 7. About & Developer Links
+      item(key = "settings_about") {
+        SettingsSectionCard(title = stringResource(R.string.settings_about_section)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Box(
+              modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(colorScheme.primary.copy(alpha = 0.14f)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Person,
+                contentDescription = null,
+                tint = colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+              )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = stringResource(R.string.settings_about_credit),
+                style = MaterialTheme.typography.titleSmall,
+                color = colorScheme.onSurface,
+                modifier = Modifier.testTag("settings_about_credit_text"),
+              )
+              Text(
+                text = "Yomi v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.labelSmall,
+                color = colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.height(12.dp))
+          HorizontalDivider(color = colorScheme.outlineVariant)
+          Spacer(modifier = Modifier.height(8.dp))
+
+          AboutExternalLinkRow(
+            icon = Icons.Filled.Person,
+            label = stringResource(R.string.settings_about_github_profile),
+            subtitle = "https://github.com/eclipse-lab-dev",
+            testTag = "settings_about_github_profile_link",
+            onClick = { openExternalUrl(context, "https://github.com/eclipse-lab-dev") },
+          )
+          HorizontalDivider(color = colorScheme.outlineVariant)
+          AboutExternalLinkRow(
+            icon = Icons.Filled.Code,
+            label = stringResource(R.string.settings_about_source_repo),
+            subtitle = "https://github.com/eclipse-lab-dev/KomaVault",
+            testTag = "settings_about_source_repo_link",
+            onClick = { openExternalUrl(context, "https://github.com/eclipse-lab-dev/KomaVault") },
+          )
+          HorizontalDivider(color = colorScheme.outlineVariant)
+          AboutExternalLinkRow(
+            icon = Icons.Filled.Public,
+            label = stringResource(R.string.settings_about_hikari_deck),
+            subtitle = "https://eclipse-lab-dev.github.io/Hikari-Deck/",
+            testTag = "settings_about_hikari_deck_link",
+            onClick = { openExternalUrl(context, "https://eclipse-lab-dev.github.io/Hikari-Deck/") },
+          )
+        }
+      }
     }
+  }
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+  runCatching {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(intent)
+  }
+}
+
+@Composable
+private fun AboutExternalLinkRow(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  label: String,
+  subtitle: String,
+  testTag: String,
+  onClick: () -> Unit,
+) {
+  val colorScheme = MaterialTheme.colorScheme
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(12.dp))
+      .clickable(onClick = onClick)
+      .minimumInteractiveComponentSize()
+      .padding(horizontal = 4.dp, vertical = 10.dp)
+      .testTag(testTag),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = colorScheme.primary,
+      modifier = Modifier.size(18.dp),
+    )
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.Medium,
+        color = colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.labelSmall,
+        color = colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    Icon(
+      imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+      contentDescription = null,
+      tint = colorScheme.onSurfaceVariant,
+      modifier = Modifier.size(16.dp),
+    )
   }
 }
 

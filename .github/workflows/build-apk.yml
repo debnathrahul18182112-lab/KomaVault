@@ -280,7 +280,7 @@ jobs:
             printf '### %s v%s (Build %s)\n\n' "${APP_NAME}" "${{ steps.meta.outputs.version_name }}" "${{ steps.meta.outputs.version_code }}"
             printf '%s\n\n' "$NOTES"
             printf -- '---\n'
-            printf '**Direct APK Download (Permanent Link):** https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest/download/%s\n\n' "${{ steps.meta.outputs.latest_apk_filename }}"
+            printf '**Direct APK Download (Permanent Link):** https://github.com/eclipse-lab-dev/KomaVault/releases/latest/download/%s\n\n' "${{ steps.meta.outputs.latest_apk_filename }}"
             printf '**In-Place Upgrade:** Installs directly over your current %s / KomaVault app — **no uninstall needed** and all local library & history data is preserved.\n\n' "${APP_NAME}"
             printf -- '- **Versioned APK:** `%s`\n' "${{ steps.meta.outputs.apk_filename }}"
             printf -- '- **Latest Direct APK:** `%s`\n' "${{ steps.meta.outputs.latest_apk_filename }}"

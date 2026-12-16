@@ -120,11 +120,11 @@ class KomaVaultCoreTest {
     )
     val release = GitHubReleaseDto(
       tagName = "v1.1.0",
-      htmlUrl = "https://github.com/debnathrahul18182112-lab/KomaVault/releases/tag/v1.1.0",
+      htmlUrl = "https://github.com/eclipse-lab-dev/KomaVault/releases/tag/v1.1.0",
       assets = listOf(
         GitHubAssetDto(
           name = "KomaVault-v1.1.0.apk",
-          browserDownloadUrl = "https://github.com/debnathrahul18182112-lab/KomaVault/releases/download/v1.1.0/KomaVault-v1.1.0.apk",
+          browserDownloadUrl = "https://github.com/eclipse-lab-dev/KomaVault/releases/download/v1.1.0/KomaVault-v1.1.0.apk",
           size = 6_400_000L,
         )
       ),
@@ -307,14 +307,32 @@ class KomaVaultCoreTest {
 
   @Test
   fun `in-app apk updater resolves direct apk url validates github hosts and formats progress`() {
-    // HTML release page URL falls back cleanly to direct KomaVault-latest.apk link
+    assertEquals("eclipse-lab-dev/KomaVault", GithubUpdaterService.REPO_SLUG)
+    assertEquals(
+      "https://raw.githubusercontent.com/eclipse-lab-dev/KomaVault/main/remote.json",
+      GithubUpdaterService.REMOTE_JSON_URL,
+    )
+    assertEquals(
+      "https://api.github.com/repos/eclipse-lab-dev/KomaVault/releases/latest",
+      GithubUpdaterService.RELEASES_API_URL,
+    )
+    assertEquals(
+      "https://github.com/eclipse-lab-dev/KomaVault/releases/latest",
+      GithubUpdaterService.RELEASES_PAGE_URL,
+    )
+    assertEquals(
+      "https://github.com/eclipse-lab-dev/KomaVault/releases/latest/download/Yomi-latest.apk",
+      GithubUpdaterService.DIRECT_LATEST_APK_URL,
+    )
+
+    // HTML release page URL falls back cleanly to direct Yomi-latest.apk link
     assertEquals(
       GithubUpdaterService.DIRECT_LATEST_APK_URL,
       GithubUpdaterService.resolveDirectApkDownloadUrl(GithubUpdaterService.RELEASES_PAGE_URL),
     )
     assertTrue(
       GithubUpdaterService.isTrustedGithubDownloadUrl(
-        "https://objects.githubusercontent.com/github-production-release-asset/KomaVault-v1.0.10.apk"
+        "https://objects.githubusercontent.com/github-production-release-asset/Yomi-v2.2.1.apk"
       )
     )
     assertFalse(

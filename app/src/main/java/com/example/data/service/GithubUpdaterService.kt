@@ -28,6 +28,7 @@ data class RemoteManifestDto(
   @SerializedName("latestVersionCode") val latestVersionCode: Int = 0,
   @SerializedName("releaseNotes") val releaseNotes: String = "",
   @SerializedName("downloadUrl") val downloadUrl: String = "",
+  @SerializedName("apkUrl") val apkUrl: String = "",
 )
 
 data class GitHubReleaseDto(
@@ -83,7 +84,7 @@ sealed interface UpdateDownloadState {
 }
 
 /**
- * In-App GitHub Release Auto-Updater permanently locked to debnathrahul18182112-lab/KomaVault.
+ * In-App GitHub Release Auto-Updater permanently locked to eclipse-lab-dev/KomaVault.
  * Supports direct in-app streaming APK download with live progress and Package Installer handoff.
  */
 class GithubUpdaterService(
@@ -229,8 +230,11 @@ class GithubUpdaterService(
   }
 
   private fun fetchRemoteJson(): Result<RemoteManifestDto> = runCatching {
+    val manifestOverride = getRemoteUpdateUrlOverride().takeIf {
+      isSafeHttpsUrl(it) && it.substringBefore("?").endsWith(".json", ignoreCase = true)
+    }
     val request = Request.Builder()
-      .url(REMOTE_JSON_URL)
+      .url(manifestOverride ?: REMOTE_JSON_URL)
       .header("Accept", "application/json")
       .header("Cache-Control", "no-cache")
       .header("User-Agent", "KomaVault-Android/$currentVersionName")
@@ -259,13 +263,24 @@ class GithubUpdaterService(
     }
   }
 
+  private fun getRemoteUpdateUrlOverride(): String {
+    return runCatching {
+      EclipseRemoteManager.getVar("update_url", "").trim()
+    }.getOrDefault("")
+  }
+
   internal fun mergeSources(
     manifest: RemoteManifestDto,
     release: GitHubReleaseDto?,
   ): AppUpdateInfo {
     val cleanVersion = manifest.latestVersion.trim().removePrefix("v").removePrefix("V")
     val apkAsset = pickBestApkAsset(release?.assets, cleanVersion)
-    val resolvedDownload = apkAsset?.browserDownloadUrl?.takeIf { isSafeHttpsUrl(it) }
+    val remoteOverrideApk = getRemoteUpdateUrlOverride().takeIf {
+      isDirectApkUrl(it) && isTrustedGithubDownloadUrl(it)
+    }
+    val resolvedDownload = remoteOverrideApk
+      ?: apkAsset?.browserDownloadUrl?.takeIf { isSafeHttpsUrl(it) }
+      ?: manifest.apkUrl.takeIf { isDirectApkUrl(it) }
       ?: manifest.downloadUrl.takeIf { isDirectApkUrl(it) }
       ?: DIRECT_LATEST_APK_URL
 
@@ -285,7 +300,11 @@ class GithubUpdaterService(
     val cleanVersion = release.tagName.trim().removePrefix("v").removePrefix("V")
     val isNewer = compareSemVer(cleanVersion, currentVersionName) > 0
     val apkAsset = pickBestApkAsset(release.assets, cleanVersion)
-    val resolvedDownload = apkAsset?.browserDownloadUrl?.takeIf { isSafeHttpsUrl(it) }
+    val remoteOverrideApk = getRemoteUpdateUrlOverride().takeIf {
+      isDirectApkUrl(it) && isTrustedGithubDownloadUrl(it)
+    }
+    val resolvedDownload = remoteOverrideApk
+      ?: apkAsset?.browserDownloadUrl?.takeIf { isSafeHttpsUrl(it) }
       ?: DIRECT_LATEST_APK_URL
 
     return AppUpdateInfo(
@@ -309,15 +328,15 @@ class GithubUpdaterService(
   }
 
   companion object {
-    const val REPO_SLUG = "debnathrahul18182112-lab/KomaVault"
+    const val REPO_SLUG = "eclipse-lab-dev/KomaVault"
     const val REMOTE_JSON_URL =
-      "https://raw.githubusercontent.com/debnathrahul18182112-lab/KomaVault/main/remote.json"
+      "https://raw.githubusercontent.com/eclipse-lab-dev/KomaVault/main/remote.json"
     const val RELEASES_API_URL =
-      "https://api.github.com/repos/debnathrahul18182112-lab/KomaVault/releases/latest"
+      "https://api.github.com/repos/eclipse-lab-dev/KomaVault/releases/latest"
     const val RELEASES_PAGE_URL =
-      "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest"
+      "https://github.com/eclipse-lab-dev/KomaVault/releases/latest"
     const val DIRECT_LATEST_APK_URL =
-      "https://github.com/debnathrahul18182112-lab/KomaVault/releases/latest/download/KomaVault-latest.apk"
+      "https://github.com/eclipse-lab-dev/KomaVault/releases/latest/download/Yomi-latest.apk"
 
     fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
       .connectTimeout(10, TimeUnit.SECONDS)
